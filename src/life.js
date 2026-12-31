@@ -84,7 +84,7 @@ export class Life {
   _drop() { const o = this.out; this.out = null; this.next = rand(12, 26); if (!o) return; const { p, c } = o; if (!p.gone) { unboard(p); if (p.state === 'leave') p.state = 'done'; } if (c && !c.gone && c !== this.G.player.car) { c.keep = c.stay = false; if (!c.driver) c.in = { t: 0, b: 0, s: 0, hb: true }; } }
   _find(C) {
     const G = this.G, P = G.people, F = G.fleet; for (const p of P.list) {
-      if (p.kind !== 'crowd' || p.state !== 'walk' || p.road || p.over || p.d < 9 || p.d > 55 || p.q?.length || p.title) continue; let b = null, bd = 12, side = 1;
+      if (p.kind !== 'crowd' || p.ghost || p.state !== 'walk' || p.road || p.over || p.d < 9 || p.d > 55 || p.q?.length || p.title) continue; let b = null, bd = 12, side = 1;
       F.nearParked(p.x, p.z, 12, (q) => { const V = F.view.types[q.type]; if (!V.seats || q.type === 'truck' || q.type === 'police' || q.hl > 3.7) return; const s = Math.sin(q.h), k = Math.cos(q.h), dx = p.x - q.x, dz = p.z - q.z, l = dx * k - dz * s, a = dx * s + dz * k, d = Math.hypot(dx, dz), g = l > 0 ? 1 : -1; if (Math.abs(l) < q.hw || d > bd || Math.abs(a) > 11 || P.city.surface(q.x + g * k * (q.hw + 1.1), q.z - g * s * (q.hw + 1.1)) !== 2) return; let shut = false; F.nearParked(q.x + s * 6.4, q.z + k * 6.4, 3.6, (o) => { if (o !== q) shut = true; }); if (shut) return; const r = P.net.nearest(q.x, q.z); if (!r || r.d > 9) return; bd = d; b = q; side = g; });
       if (b) return { p, q: b, side }; } return null;
   }

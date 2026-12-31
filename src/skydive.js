@@ -43,7 +43,7 @@ export function falling(A, dt) {
 }
 
 function down(A, J, low, d, wet) {
-  const P = G.player, p = P.p, C = G.city, v = -J.vy, h = Math.hypot(J.vx, J.vz), hard = v > 14 || J.open && v > 12; A.jump_ = null; p.air = null; p.leap = p.pack = false; p.tip = J.open ? 0 : p.pitch; p.pitch = 0; p.lnR = 0; p.y = low; P.jp.land = 0; P.jp.hard = clamp(v / 7, .4, 1); G.audio.gust = 0; P.cam.snap = false;
+  const P = G.player, p = P.p, C = G.city, v = -J.vy, h = Math.hypot(J.vx, J.vz), hard = v > 14 || J.open && v > 12; A.jump_ = null; p.leap = p.pack = false; p.tip = J.open ? 0 : p.pitch; p.pitch = 0; p.lnR = 0; p.y = low; P.jp.land = 0; P.jp.hard = clamp(v / 7, .4, 1); G.audio.gust = 0; P.cam.snap = false;
   if (wet) { G.fx.burst('splash', 30 + v, p.x, .3, p.z, 5, 5 + v * .12, 3); G.audio.thud(p.x, p.z); if (v > 32 && !p.god) { p.y = .1; G.people.hurt(p, 400, null, J.vx, J.vz, 3); if (p.doll) p.doll.sea = true; } else { p.tip = 0; bus.emit('swim'); } return; }
   const fell = J.y0 - p.y, roof = d > C.ground(p.x, p.z, p.y) + 2;
   if (hard && !p.god) { G.audio.thud(p.x, p.z); G.fx.burst('dust', 14, p.x, p.y + .1, p.z, 3, 1); G.shake = 1.6; if (roof) p.perch = true; G.people.hurt(p, 400, null, J.vx, J.vz, clamp(h * .5, 2.5, 12)); if (p.doll) { p.doll.roof = roof; p.doll.push(J.vx, J.vz, .5, -9, 1); } p.perch = p.tip = 0; return; }

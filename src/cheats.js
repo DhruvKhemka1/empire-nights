@@ -36,10 +36,10 @@ export const NOW = [
   ['less', 'LOOKAWAY', 'Lose the police', () => { if (!G.police.heat) return 'Nobody is looking for you.'; G.police.clear(true); return 'They lost interest.'; }],
   ['pin', 'SHORTCUT', 'Go to the marked place', () => G.cheats.jump(), true],
   ['skip', 'LONGSTORY', 'Skip this mission', () => G.cheats.skip(), true],
-  ['sun', 'DRYSOCKS', 'Clear sky', () => { G.weather('clear'); return 'The rain clears in a minute.'; }],
-  ['rain', 'WETSOCKS', 'Rain', () => { G.weather('rain'); return 'It will be pouring in a minute.'; }],
-  ['day', 'DAYSHIFT', 'Morning', () => { G.pass(((9 - G.hour) % 24 + 24) % 24); return 'Nine in the morning.'; }],
-  ['night', 'NIGHTSHIFT', 'Night', () => { G.pass(((22 - G.hour) % 24 + 24) % 24); return 'Ten at night.'; }],
+  ['sun', 'DRYSOCKS', 'Clear sky', () => { if (guest_()) return HOSTS; G.weather('clear'); return 'The rain clears in a minute.'; }],
+  ['rain', 'WETSOCKS', 'Rain', () => { if (guest_()) return HOSTS; G.weather('rain'); return 'It will be pouring in a minute.'; }],
+  ['day', 'DAYSHIFT', 'Morning', () => { if (guest_()) return HOSTS; G.pass(((9 - G.hour) % 24 + 24) % 24, true); return 'Nine in the morning.'; }],
+  ['night', 'NIGHTSHIFT', 'Night', () => { if (guest_()) return HOSTS; G.pass(((22 - G.hour) % 24 + 24) % 24, true); return 'Ten at night.'; }],
 ];
 export const CARS = TYPES.map(([t, name, code]) => ['car_' + t, code, name, () => G.cheats.bring(t, name)]);
 
@@ -77,7 +77,7 @@ export class Cheats {
   /** Give the borrowed engine back. */
   _stock() { if (this.fast) { this.fast.S = SPEC[this.fast.type]; retune(this.fast); this.fast = null; } }
   update(dt) {
-    const O = this.on, P = G.player, p = P.p, c = P.car; if (!O.size) return;
+    const O = this.on, P = G.player, p = P.p, c = P.guest ? null : P.car; if (!O.size) return;
     if (O.has('iron')) { p.god = true; if (!p.dead) p.hp = p.max; }
     if (O.has('ammo')) for (const k in P.guns) if (P.own[k]) P.guns[k].mag = ARMS[k].mag;
     if (O.has('legs')) P.stam = 1;
@@ -95,15 +95,17 @@ export class Cheats {
   }
   _horn(c, dt) {
     const s = c.fx, k = c.fz, ahead = (q) => { const dx = q.x - c.x, dz = q.z - c.z, a = dx * s + dz * k, l = dx * k - dz * s; return a > 0 && a < 26 && Math.abs(l) < 2.5 + a * .3 ? [a, Math.sign(l) || 1] : null; };
-    for (const q of [...G.fleet.cars]) { if (q === c) continue; const h = ahead(q); if (!h) continue; G.fleet.loosen(q); q.asleep = 0; const f = 34 * (1 - h[0] / 30) * dt; q.vx += (s + k * h[1] * .9) * f; q.vz += (k - s * h[1] * .9) * f; q.yr += h[1] * f * .08; }
-    for (const q of [...G.people.list]) { if (q === P_() || q.off || q.down || q.seat || q.god) continue; const h = ahead(q); if (h && h[0] < 16) G.people.knock(q, s + k * h[1], k - s * h[1], 7, .8); }
+    for (const q of [...G.fleet.cars]) { if (q === c || q.ghost) continue; const h = ahead(q); if (!h) continue; G.fleet.loosen(q); q.asleep = 0; const f = 34 * (1 - h[0] / 30) * dt; q.vx += (s + k * h[1] * .9) * f; q.vz += (k - s * h[1] * .9) * f; q.yr += h[1] * f * .08; }
+    for (const q of [...G.people.list]) { if (q === P_() || q.ghost || q.off || q.down || q.seat || q.god) continue; const h = ahead(q); if (h && h[0] < 16) G.people.knock(q, s + k * h[1], k - s * h[1], 7, .8); }
   }
   /** Keep a handful of strangers shooting at each other. Nobody aims at Danny on purpose. */
   _riot() {
     const P = G.player; for (const p of [...this.gang]) if (p.gone || p.dead || p.down || Math.hypot(p.x - P.x, p.z - P.z) > 85 || !p.gunner) this._drop(p); if (G.story.active || G.black) { if (this.gang.length) this._calm(); return; }
-    const near = G.people.list.filter((p) => p.kind === 'crowd' && !p.off && !p.hide && !p.down && !p.dead && !p.seat && !p.god && p.state !== 'talk' && p.d > 7 && p.d < 48); for (let i = 0; i < 2 && this.gang.length < 10 && near.length; i++) { const p = near.splice(Math.floor(rand(0, near.length)), 1)[0]; if (!p) break; const foes = this.gang.filter((q) => q.gunner.side === 'foe').length, side = foes * 2 <= this.gang.length ? 'foe' : 'ally'; G.arms.arm(p, pick(['pistol', 'pistol', 'smg', 'shotgun']), { side, only: 'riot', k: side === 'foe' ? 3 : .8 }); this.gang.push(p); }
+    const near = G.people.list.filter((p) => p.kind === 'crowd' && !p.ghost && !p.off && !p.hide && !p.down && !p.dead && !p.seat && !p.god && p.state !== 'talk' && p.d > 7 && p.d < 48); for (let i = 0; i < 2 && this.gang.length < 10 && near.length; i++) { const p = near.splice(Math.floor(rand(0, near.length)), 1)[0]; if (!p) break; const foes = this.gang.filter((q) => q.gunner.side === 'foe').length, side = foes * 2 <= this.gang.length ? 'foe' : 'ally'; G.arms.arm(p, pick(['pistol', 'pistol', 'smg', 'shotgun']), { side, only: 'riot', k: side === 'foe' ? 3 : .8 }); this.gang.push(p); }
   }
   _drop(p) { this.gang = this.gang.filter((q) => q !== p); if (p.gone) return; G.arms.disarm(p); if (p.dead || p.down) p.kind = 'crowd'; else G.story.retire(p); }
   _calm() { for (const p of [...this.gang]) this._drop(p); }
 }
 const P_ = () => G.player.p;
+function guest_() { return G.multi && !G.multi.leads; }
+var HOSTS = 'Only the host can change that.';

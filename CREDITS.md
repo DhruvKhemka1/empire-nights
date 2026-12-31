@@ -10,6 +10,7 @@
 | Ground textures | Poly Haven, CC0 |
 | Voices | Made for this game on this Mac with Qwen3-TTS, Apache License 2.0. No real person's voice was copied |
 | 3D library | three.js r170, MIT License (`lib/LICENSE-three.txt`) |
+| Connecting players | PeerJS 1.5.5, MIT License (`lib/peerjs-LICENSE.txt`) |
 
 Everything else was made for this game: the vehicles, the bridges, building fronts, shop signs, adverts, props, sky, sound and music. All characters, businesses and events are invented.
 

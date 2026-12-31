@@ -12,6 +12,7 @@ This notice does not apply to material that belongs to others. That material sta
 - People and their basic movements in "assets/people/": Microsoft Rocketbox, MIT License.
 - Ground textures from Poly Haven: CC0.
 - three.js in "lib/": MIT License, see lib/LICENSE-three.txt.
+- PeerJS in "lib/": MIT License, see lib/peerjs-LICENSE.txt.
 
 CREDITS.md has the full list.
 

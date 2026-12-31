@@ -8,7 +8,7 @@ const AT = [[.6, 1], [-.6, 1], [1, 0], [-1, 0], [.6, -1], [-.6, -1]];
 export const PART = { bumperF: 1, bumperR: 2, hangF: 4, hangR: 8, bonnet: 16, boot: 32, screen: 64, screen2: 128, bonnetOff: 256 };
 const has = (c, b) => ((c.parts || 0) & b) !== 0;
 /** The unbreakable car cheat covers every car Danny has driven. */
-export const tough = (c) => !!(c.F?.tank && c.drove);
+export const tough = (c) => !!(c.ghost || c.F?.tank && c.drove);
 /** Fold a car's metal at world point (x, z); how hard runs from 0 to 1. Returns the parts that let go this time. */
 export function dent(c, x, z, hard) {
   if (tough(c)) return null;
