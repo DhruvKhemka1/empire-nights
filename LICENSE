@@ -1,0 +1,18 @@
+Empire Nights
+Copyright (c) 2026 Dhruv. All rights reserved.
+
+This covers everything made for the game: its code, story, dialogue, characters, vehicles, artwork, sound, music and voice recordings.
+
+You may play the game on its official website. Without written permission from the copyright holder you may not copy, modify, redistribute, re-host, sell or otherwise reuse any of it, except where the law or GitHub's Terms of Service allow it.
+
+THIRD-PARTY MATERIAL
+This notice does not apply to material that belongs to others. That material stays under its own license, and nothing here limits the rights those licenses give you. It includes:
+
+- Map data in "data/": built from OpenStreetMap, (c) OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/, and from open data published by the City of New York and the MTA.
+- People and their basic movements in "assets/people/": Microsoft Rocketbox, MIT License.
+- Ground textures from Poly Haven: CC0.
+- three.js in "lib/": MIT License, see lib/LICENSE-three.txt.
+
+CREDITS.md has the full list.
+
+THE GAME IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM OR DAMAGE ARISING FROM ITS USE.
