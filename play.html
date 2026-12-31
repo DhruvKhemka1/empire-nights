@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try { if (sessionStorage.getItem('empire-nights-adult') !== '1') location.replace('./' + location.hash); } catch { location.replace('./' + location.hash); }</script>
+<link rel="icon" href="data:,">
+<title>Empire Nights</title>
+<link rel="stylesheet" href="src/ui.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" } }</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="title">
+  <h1>Empire<br>Nights</h1>
+  <p class="by">One dead fare. One severed hand. A whole city to rob.</p>
+  <div id="load"></div><div id="loadt">Unfolding the map</div>
+  <div id="menu"><button id="go">Start</button><button id="fresh" hidden>Start a new story</button></div>
+  <p class="small">An original game. Map: NYC Open Data, the MTA and © OpenStreetMap contributors. People: Microsoft Rocketbox. All characters, businesses and events are invented.</p>
+</div>
+<div id="fps"></div>
+<script type="module">
+import { boot } from './src/game.js';
+if (location.hash === '#sim') window.G.sim = true;
+window.ERR = []; addEventListener('error', (e) => ERR.push(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`)); addEventListener('unhandledrejection', (e) => ERR.push(String(e.reason?.stack || e.reason).slice(0, 500)));
+boot().catch((e) => { ERR.push(String(e.stack || e).slice(0, 900)); console.error(e); document.getElementById('loadt').textContent = 'Something went wrong while loading. Please reload the page.'; });
+</script>
+</body>
+</html>
