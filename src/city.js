@@ -40,7 +40,7 @@ const PAINT = [['position', 'pos', 4, false], ['aMk', 'mk', 4, false]];
 export const LINE = 3.2, TALL = 2.44, GAP = 1.4;
 
 /** One map with its own grid of squares: 0 is Manhattan and Brooklyn, 1 is the airport. `off` keeps their keys apart. */
-export const ROOF = 62, WORLD = [-3400, 12400, -7800, 9800];   // from this height you may leave the map and fly over the rest of New York; and how far
+export const ROOF = 62, WORLD = [-5600, 12400, -7800, 9800];   // from this height you may leave the map and fly over the rest of New York; and how far
 const REGIONS = [{ dir: 'data/city', off: 0 }, { dir: 'data/lga', off: 100000 }], SPLIT = 5400;
 
 export class City {
@@ -183,14 +183,14 @@ export class City {
   // ------------------------------------------------------------------ physics queries
   // Each of these takes the height y of whoever is asking: up on a bridge the answer is the bridge (see decks.js).
   terrain(x, z, y) {
-    if (this.room) return this.room.y; const D = this.decks.on(x, z, y); if (D) return D.y; const R = this.at(x), { hg, hnx, hnz } = R.meta, fx = clamp((x - R.x0) / hg, 0, hnx - 1.001), fz = clamp((z - R.z0) / hg, 0, hnz - 1.001), i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, h = R.h, o = j * hnx + i;
+    if (this.room) return this.room.y; if (this.isle && x < this.regions[0].x0) return this.isle.height(x, z, y); const D = this.decks.on(x, z, y); if (D) return D.y; const R = this.at(x), { hg, hnx, hnz } = R.meta, fx = clamp((x - R.x0) / hg, 0, hnx - 1.001), fz = clamp((z - R.z0) / hg, 0, hnz - 1.001), i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, h = R.h, o = j * hnx + i;
     return ((h[o] * (1 - a) + h[o + 1] * a) * (1 - b) + (h[o + hnx] * (1 - a) + h[o + hnx + 1] * a) * b) / 100;
   }
   _raw(x, z) { const k = this.key(x, z); if (k < 0) return 0; const e = this.near.get(k); if (!e || !e.surface) return this.tiles.has(k) ? 31 : 0; return e.surface[(((z - e.t.R.z0) % this.T) | 0) * this.T + (((x - e.t.R.x0) % this.T) | 0)]; }
-  surface(x, z, y) { if (this.room) return 2; return this.decks.on(x, z, y) ? 1 : this._raw(x, z) >> 4; }
+  surface(x, z, y) { if (this.room) return 2; if (this.isle && x < this.regions[0].x0) return this.isle.sur(x, z); return this.decks.on(x, z, y) ? 1 : this._raw(x, z) >> 4; }
   raised(x, z) { if (this.room) return 0; const a = x - .5, b = z - .5, tx = a - Math.floor(a), tz = b - Math.floor(b), r = (i, j) => (this._raw(a + i + .001, b + j + .001) & 15) / 15; return (r(0, 0) * (1 - tx) + r(1, 0) * tx) * (1 - tz) + (r(0, 1) * (1 - tx) + r(1, 1) * tx) * tz; }
   /** Height you stand on: terrain plus the kerb. Water drops away. */
-  ground(x, z, y) { if (this.room) return this.room.y; const D = this.decks.on(x, z, y); if (D) return D.y; return this.surface(x, z) === 0 ? -1.4 : this.terrain(x, z) + this.raised(x, z) * .15; }
+  ground(x, z, y) { if (this.room) return this.room.ground(x, z, y); if (this.isle && x < this.regions[0].x0) return this.isle.height(x, z, y) || -1.4; const D = this.decks.on(x, z, y); if (D) return D.y; return this.surface(x, z) === 0 ? -1.4 : this.terrain(x, z) + this.raised(x, z) * .15; }
 
   /** The highest thing to stand on here that is no higher than y: the ground or a roof. */
   deck(x, z, y) {
@@ -224,7 +224,7 @@ export class City {
   static inside(xy, a, b, x, z) { let c = false; for (let i = a, j = b - 2; i < b; j = i, i += 2) if ((xy[i + 1] > z) !== (xy[j + 1] > z) && x < (xy[j] - xy[i]) * (z - xy[i + 1]) / (xy[j + 1] - xy[i + 1]) + xy[i]) c = !c; return c; }
   /** Push a circle out of buildings. Returns the wall normal if it touched one. */
   push(p, r, y = 0) {
-    if (this.room) return this.room.push(p, r, y);
+    if (this.room) return this.room.push(p, r, y); if (this.isle && p.x < this.regions[0].x0 - 60) { const q = this.isle.push(p, r, y), R = this.regions[0]; if (p.x < WORLD[0]) p.x = WORLD[0]; const n = y > ROOF ? WORLD[2] : R.z0 + LINE + GAP + r, s = y > ROOF ? WORLD[3] : R.z1 - LINE - GAP - r; if (p.z < n && p.z > n - 60) { p.z = n; return { x: 0, z: 1 }; } if (p.z > s && p.z < s + 60) { p.z = s; return { x: 0, z: -1 }; } return q; }   // the harbour
     { const D = this.decks.on(p.x, p.z, y - .5); if (D && y < D.y + 7) return this.decks.hold(p, r, D); }
     let hit = null; const R = this.at(p.x);
     this._cells(p.x, p.z, r, (c, i) => {
@@ -234,7 +234,7 @@ export class City {
       p.x = qx + nx * r; p.z = qz + nz * r; hit = { x: nx, z: nz };
     });
     if (this.blocks.length) hit = this._pushBlocks(p, r, y) || hit;
-    { const g = LINE + GAP + r, n = R.z0 + g, s = R.z1 - g, e = R.x1 - g, w = R.x0 + g, far = p.z < n - 60 || p.z > s + 60 || p.x > e + 60 || p.x < w - 60; if (far || y > ROOF) { const W = WORLD; if (p.x < W[0]) { p.x = W[0]; hit = { x: 1, z: 0 }; } if (p.x > W[1]) { p.x = W[1]; hit = { x: -1, z: 0 }; } if (p.z < W[2]) { p.z = W[2]; hit = { x: 0, z: 1 }; } if (p.z > W[3]) { p.z = W[3]; hit = { x: 0, z: -1 }; } } else { if (p.z < n) { p.z = n; hit = { x: 0, z: 1 }; } if (p.z > s) { p.z = s; hit = { x: 0, z: -1 }; } if (p.x > e) { p.x = e; hit = { x: -1, z: 0 }; } if (p.x < w) { p.x = w; hit = { x: 1, z: 0 }; } } }
+    { const g = LINE + GAP + r, n = R.z0 + g, s = R.z1 - g, e = R.x1 - g, w = R.x0 + g, far = p.z < n - 60 || p.z > s + 60 || p.x > e + 60 || p.x < w - 60 && !(this.isle && R === this.regions[0]); if (far || y > ROOF) { const W = WORLD; if (p.x < W[0]) { p.x = W[0]; hit = { x: 1, z: 0 }; } if (p.x > W[1]) { p.x = W[1]; hit = { x: -1, z: 0 }; } if (p.z < W[2]) { p.z = W[2]; hit = { x: 0, z: 1 }; } if (p.z > W[3]) { p.z = W[3]; hit = { x: 0, z: -1 }; } } else { if (p.z < n) { p.z = n; hit = { x: 0, z: 1 }; } if (p.z > s) { p.z = s; hit = { x: 0, z: -1 }; } if (p.x > e) { p.x = e; hit = { x: -1, z: 0 }; } if (p.x < w && !(this.isle && R === this.regions[0])) { p.x = w; hit = { x: 1, z: 0 }; } } }
     return hit;
   }
   /** Distance along a ray to the first building or the ground. */
@@ -253,8 +253,8 @@ export class City {
         if (tx < tz) { t0 = tx; tx += ex; cx += sx; } else { t0 = tz; tz += ez; cz += sz; }
       }
     }
-    const up = this.decks.on(ox, oz, oy); if (this.blocks.length && !up) best = this._rayBlocks(ox, oy, oz, dx, dy, dz, best);
-    for (const [d, o, at, vert] of [[dz, oz, dz < 0 ? R.z0 + LINE : R.z1 - LINE, true], [dx, ox, dx > 0 ? R.x1 - LINE : R.x0 + LINE, false]]) if (Math.abs(d) > 1e-6) { const t = (at - o) / d; if (t > 0 && t < best && oy + dy * t < (vert ? this.terrain(ox + dx * t, at) : this.terrain(at, oz + dz * t)) + TALL) best = t; }
+    const up = this.decks.on(ox, oz, oy); if (this.blocks.length && !up) best = this._rayBlocks(ox, oy, oz, dx, dy, dz, best); if (this.isle && ox < R.x0) best = this.isle.ray(ox, oy, oz, dx, dy, dz, best);
+    for (const [d, o, at, vert] of [[dz, oz, dz < 0 ? R.z0 + LINE : R.z1 - LINE, true], [dx, ox, dx > 0 ? R.x1 - LINE : R.x0 + LINE, false]]) if (Math.abs(d) > 1e-6 && (vert || dx > 0 || !this.isle || R !== this.regions[0])) { const t = (at - o) / d; if (t > 0 && t < best && oy + dy * t < (vert ? this.terrain(ox + dx * t, at) : this.terrain(at, oz + dz * t)) + TALL) best = t; }
     if (dy < -1e-3) { const m = Math.min(best, 30), g = (this.terrain(ox + dx * m, oz + dz * m, up ? oy : undefined) - oy) / dy; if (g > 0 && g < best) best = g; }
     return best;
   }

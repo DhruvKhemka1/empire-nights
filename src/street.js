@@ -81,7 +81,7 @@ export class Street {
   near(x, z, r, f) { for (const [k, L] of this.solid) { const t = this.c.tiles.get(k), a = this.c.x0 + t[0] * 256, b = this.c.z0 + t[1] * 256; if (x < a - r - 1 || z < b - r - 1 || x > a + 257 + r || z > b + 257 + r) continue; for (const o of L) if (o[4] !== 'gone' && dist2(o[0], o[1], x, z) < (r + o[2]) * (r + o[2])) f(o); } }
   push(p, r) { this.near(p.x, p.z, r, (o) => { const dx = p.x - o[0], dz = p.z - o[1], d = Math.hypot(dx, dz) || .01, m = r + o[2]; if (d < m) { p.x = o[0] + dx / d * m; p.z = o[1] + dz / d * m; } }); }
 
-  each(key, R, f) { const x = this.at.x, z = this.at.z, R2 = R * R; for (const e of this.squares) { const q = e.props && e.props[key]; if (!q) continue; const a = q.a, n = q.n; for (let i = 0; i < a.length; i += n) { const d = (a[i] - x) * (a[i] - x) + (a[i + 2] - z) * (a[i + 2] - z); if (d < R2) f(a, i, d); } } }
+  each(key, R, f) { const x = this.at.x, z = this.at.z, R2 = R * R; for (const e of this.squares) { const q = e.props && e.props[key]; if (!q) continue; const a = q.a, n = q.n; for (let i = 0; i < a.length; i += n) { const d = (a[i] - x) * (a[i] - x) + (a[i + 2] - z) * (a[i + 2] - z); if (d < R2) f(a, i, d); } } const I = this.iso; if (I && (I.at[0] - x) ** 2 + (I.at[1] - z) ** 2 < (R + 240) ** 2) { const q = I.props[key]; if (q) { const a = q.a, n = q.n; for (let i = 0; i < a.length; i += n) { const d = (a[i] - x) * (a[i] - x) + (a[i + 2] - z) * (a[i + 2] - z); if (d < R2) f(a, i, d); } } } }
 
   /** One job per frame, so refilling the street is never felt. `time` drives the signals. */
   update(pos, time, signalState) {

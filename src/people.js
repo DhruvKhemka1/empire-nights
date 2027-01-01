@@ -213,7 +213,7 @@ export class People {
   }
   _move(p, dt) {
     const ox = p.x, oz = p.z, ac = p.kind === 'crowd' ? 5 : 9; p.vx = damp(p.vx, p.mx, ac, dt); p.vz = damp(p.vz, p.mz, ac, dt); p.x += p.vx * dt; p.z += p.vz * dt; const v = Math.hypot(p.vx, p.vz); p.speed = v < .04 ? 0 : v;
-    if (p.d < 70) { const free = p.kind !== 'crowd' || p.state !== 'walk'; if (free || ((p.tk = (p.tk || 0) + 1) & 3) === 0) { const q = this.q || (this.q = {}); q.x = p.x; q.z = p.z; this.street.push(q, .26); if (free || p.d < 40) this.city.push(q, .28, p.y + .8); p.x = q.x; p.z = q.z; if (free && p.kind !== 'player') this._real(p, ox, oz, dt); } }
+    if (p.d < 70) { const free = p.kind !== 'crowd' || p.state !== 'walk'; if (free || ((p.tk = (p.tk || 0) + 1) & 3) === 0) { const q = this.q || (this.q = {}); q.x = p.x; q.z = p.z; this.street.push(q, .26); if ((free || p.d < 40) && !(p.bench && this.city.room)) this.city.push(q, .28, p.y + .8); p.x = q.x; p.z = q.z; if (free && p.kind !== 'player') this._real(p, ox, oz, dt); } }
     const to = p.strafe !== undefined ? p.strafe : v > .3 ? Math.atan2(p.vx, p.vz) : p.fh; if (to !== undefined) { const d = wrap(to - p.h); p.h += clamp(d * (1 - Math.exp(-dt * (v > .3 ? p.kind === 'player' ? 9 : 6.5 : 5))), -7 * dt, 7 * dt); } p.y = damp(p.y, this.city.ground(p.x, p.z, p.y), 16, dt); p.back = p.strafe !== undefined && v > .3 && Math.cos(Math.atan2(p.vx, p.vz) - p.h) < -.2; if (p.flinch > 0) p.flinch -= dt; if (p.hitT > 0) p.hitT -= dt;
   }
   /** Legs keep time with the ground actually covered, so nobody jogs on the spot against a wall. */

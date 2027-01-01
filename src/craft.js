@@ -164,6 +164,8 @@ export class Sky {
   /** Out of c in mid-air, or off the roof it stands on (src/skydive.js). */
   jump(c, off = 0) { bail(this, c, off); }
   leap(x, y, z, h, v) { plunge(this, x, y, z, h, v); }
+  /** Off somewhere high with whatever is on your own back. */
+  hop(x, y, z, h, v) { plunge(this, x, y, z, h, v, false); }
 
   // ------------------------------------------------------------ the police helicopter
   /** Can the helicopter see you? Not under a bridge or a roof, and at night only in its light. */

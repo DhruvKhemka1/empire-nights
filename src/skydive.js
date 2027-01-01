@@ -16,7 +16,7 @@ export function bail(A, c, off = 0) {
   P.cam.snap = false; if (high > 14) G.ui.toast(P.chutes > 0 ? 'Space opens the parachute' : 'You have no parachute'); if (high > 30 && !(P.chutes > 0)) G.after(.7, () => A.jump_ && G.audio.shout(p));
 }
 /** Off a roof on foot, with a parachute from whoever runs the lift. */
-export function plunge(A, x, y, z, h, v) { const P = G.player, p = P.p; p.x = x; p.z = z; p.y = y; p.h = p.fh = h; p.hide = false; begin(A, { vx: Math.sin(h) * v, vz: Math.cos(h) * v, vy: 2, y0: y, lent: true }); P.cam.snap = true; G.ui.toast('Space opens the parachute'); }
+export function plunge(A, x, y, z, h, v, lent = true) { const P = G.player, p = P.p; p.x = x; p.z = z; p.y = y; p.h = p.fh = h; p.hide = false; begin(A, { vx: Math.sin(h) * v, vz: Math.cos(h) * v, vy: 2, y0: y, lent }); P.cam.snap = true; G.ui.toast(lent || P.chutes > 0 ? 'Space opens the parachute' : 'You have no parachute'); }
 function begin(A, J) { const P = G.player, p = P.p; A.jump_ = { t: 0, open: 0, spin: 0, turn: (chance(.5) ? 1 : -1) * (2.3 + Math.random() * .7), seed: Math.random() * 6, bank: 0, ...J }; p.leap = true; p.pitch = 0; p.reachL = p.reachR = p.holdL = p.holdR = null; p.toeL = p.toeR = null; p.twist = p.bend = p.hipY = p.lunge = p.dip = p.svy = 0; P.hop = P.hv = 0; P.swing = null; P.arm !== 'fists' && P.draw('fists'); p.gesture?.(null); }
 
 export function falling(A, dt) {

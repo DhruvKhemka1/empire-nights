@@ -57,5 +57,5 @@ const WALL = [
   ['fathers', ['lena: One string left, and it goes to the top floor.']],
   ['closing', ['lena: I took it all down and then I missed it. So now it’s a map of pizza places.']],
 ];
-export const DAILY = { tape: () => { G.audio.ui(4); return play(now(TAPE)); }, watch: () => play(now(NEWS)), desk: () => play(now(DESK)), wall: () => play(now(WALL)) };
+export const DAILY = { tape: () => { G.audio.ui(4); return play(now(TAPE)); }, headline: () => now(NEWS), desk: () => play(now(DESK)), wall: () => play(now(WALL)) };
 export const HOMELINES = [TAPE, NEWS, DESK, WALL].flat().flatMap((q) => q[1]);

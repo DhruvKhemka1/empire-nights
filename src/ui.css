@@ -63,3 +63,5 @@ kbd { display: inline-block; min-width: 1.75em; padding: .1em .45em; border-radi
 #title:has(#party:not([hidden])) h1 { font-size: clamp(40px, 5.2vw, 84px); } #title:has(#party:not([hidden])) .by { margin: .6em 0 1em; }
 
 .loading { position: absolute; left: 50%; bottom: 14vh; transform: translateX(-50%); width: min(340px, 70vw); text-align: center; opacity: 0; transition: opacity .25s; } .loading.on { opacity: 1; } .loading b { display: block; font: 600 17px/1.5 "Avenir Next", Arial, sans-serif; letter-spacing: .04em; color: #efe6d2; } .loading i { display: block; height: 2px; margin-top: 10px; background: linear-gradient(90deg, #ffb02e calc(var(--k, 0) * 100%), rgba(255, 255, 255, .14) 0); }
+
+.page .hint .key { display: flex; flex-wrap: wrap; justify-content: center; gap: .25em 1.1em; margin-top: .45em; font-size: .9em; } .page .hint .key span { display: inline-flex; align-items: center; gap: .4em; } .page .hint .sym { width: 1.75em; height: 1.75em; } .page main.map .hint { border-radius: .8em; width: min(66em, 94%); box-sizing: border-box; text-align: center; white-space: normal; padding: .6em 1em .7em; }
