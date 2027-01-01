@@ -57,7 +57,7 @@ export class Cheats {
 
   // ------------------------------------------------------------ one-off things
   bring(type, name) {
-    if (busy()) return busy(); const P = G.player, a = P.car ? P.car.h : P.yaw, k = G.net.kerbSpot(P.x + Math.sin(a) * 9, P.z + Math.cos(a) * 9), d = Math.hypot(k.x - P.x, k.z - P.z); if (P.car && d < P.car.hl + 6) return 'Move your car along a little first.';
+    if (busy()) return busy(); if (G.inside.on) return 'Go outside first.'; const P = G.player, a = P.car ? P.car.h : P.yaw, k = G.net.kerbSpot(P.x + Math.sin(a) * 9, P.z + Math.cos(a) * 9), d = Math.hypot(k.x - P.x, k.z - P.z); if (P.car && d < P.car.hl + 6) return 'Move your car along a little first.';
     this.lot = this.lot.filter((c) => !c.gone); while (this.lot.length > 3) { const c = this.lot.shift(); if (c !== P.car && !c.drove) G.fleet.remove(c); else c.keep = false; }
     G.fleet.clearSpot(k.x, k.z, 10); const c = G.fleet.add(G.fleet.make(type, k.x, k.z, k.h)); c.stay = c.keep = true; c.in.hb = true; c.settle(.016); c.y = G.city.ground(k.x, k.z, k.y); this.lot.push(c); if (d > 25 && !G.ui.way_) G.ui.way(k.x, k.z, name); return `${name}: parked ${Math.max(10, Math.round(d * 3.28 / 10) * 10)} feet from you.`;
   }
@@ -68,7 +68,7 @@ export class Cheats {
   }
   async skip() {
     const S = G.story, D = S.data, m = MISSIONS[D.i]; if (busy() && !S.active) return busy(); if (G.black || G.outing) return busy(); if (S.active?.m.side) { await S.abandon(); return 'Job dropped.'; } if (!m) return 'You have finished them all.'; if (D.i >= MISSIONS.length - 1) return 'Not the last one. You have to end this yourself.';
-    if (S.active) await S.abandon(); D.i++; D.stage = 0; S.settle = 6; G.save(); const n = MISSIONS[D.i]; return `Skipped ${m.name}. Next: ${n.name}.`;
+    if (S.active) await S.abandon(); if (G.inside.on) await G.inside.leave(); D.i++; D.stage = 0; S.settle = 6; G.save(); const n = MISSIONS[D.i]; return `Skipped ${m.name}. Next: ${n.name}.`;
   }
 
   // ------------------------------------------------------------ things that stay on

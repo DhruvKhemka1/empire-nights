@@ -8,7 +8,7 @@ import { SPEC } from './vehicles.js';
 import { SHUTTLES } from './airport.js';
 
 const at = (name, a, b, o) => ({ name, ...LL(a, b), ...o }), near = (s, r) => dist2(G.player.x, G.player.z, s.x, s.z) < r * r;
-const F_ = () => { const D = G.story.data; return (D.fun = D.fun || { medals: {}, homes: {}, bags: [], own: {}, cab: null }); };
+export const F_ = () => { const D = G.story.data; return (D.fun = D.fun || { medals: {}, homes: {}, bags: [], own: {}, cab: null }); };
 const road = (c) => c && !c.V.craft || c?.V.craft === 'bike', idle = () => !G.story.active && !G.job && !G.talk.busy && !G.black && !G.outing;
 const door = (s) => (s.w ||= G.net.walkSpot(s.x, s.z, 1.7)), kerb = (s) => (s.k ||= G.net.kerbSpot(s.x, s.z));
 const clock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -16,18 +16,34 @@ async function ask(L) { const P = G.player, was = P.frozen; P.frozen = true; try
 
 // ------------------------------------------------------------ homes and garages
 export const HOMES = [
-  { id: 'danny', cost: 0, slots: 1, ...SPOT.home, name: 'Danny’s place' },
+  { id: 'danny', cost: 0, slots: 2, ...SPOT.home, name: '55 Clark Street' },
   at('Room above a laundromat, Brooklyn', 40.7082, -73.9640, { id: 'bk', cost: 9000, slots: 1 }), at('Loft in DUMBO', 40.7030, -73.9880, { id: 'dumbo', cost: 48000, slots: 2 }),
   at('Chelsea walk-up', 40.7450, -74.0010, { id: 'chelsea', cost: 26000, slots: 2 }), at('Brownstone in Brooklyn Heights', 40.6955, -73.9950, { id: 'heights', cost: 140000, slots: 3 }), at('Penthouse on 57th Street', 40.7650, -73.9790, { id: 'pent', cost: 420000, slots: 4 }),
 ];
-const owned = (h) => !h.cost || !!F_().homes[h.id], cars = (h) => (F_().homes[h.id] = F_().homes[h.id] || { cars: [] }).cars;
+/** Garages on their own: no bed, just room for cars. */
+export const GARAGES = [
+  at('Lock-up on Water Street', 40.7020, -73.9920, { id: 'water', cost: 7500, slots: 2 }), at('Mews garage in the Village', 40.7330, -73.9985, { id: 'mews', cost: 22000, slots: 3 }), at('Navy Yard garage', 40.6985, -73.9735, { id: 'yard', cost: 36000, slots: 6 }),
+  at('Eleventh Avenue depot', 40.7560, -74.0045, { id: 'eleven', cost: 95000, slots: 10 }), at('Garage under the Williamsburg Bridge', 40.7135, -73.9790, { id: 'under', cost: 18000, slots: 4 }),
+];
+const ALL = () => [...HOMES, ...GARAGES];
+export const owned = (h) => !h.cost || !!F_().homes[h.id], cars = (h) => (F_().homes[h.id] = F_().homes[h.id] || { cars: [] }).cars;
 async function atHome(h) {
-  if (!owned(h)) { const i = await ask([`Buy it.  ${money(h.cost)}`, 'Just looking.']); if (i !== 0) return; if (G.money < h.cost) { G.ui.toast(`You are ${money(h.cost - G.money)} short`); return; } G.cash(-h.cost, h.name); cars(h); G.audio.ui(3); G.ui.card('Yours', h.name, 4, 'title'); G.ui.toast(`Sleep here, and park up to ${h.slots === 1 ? 'one car' : h.slots + ' cars'} in the garage`); G.save(); return; }
-  const L = cars(h), O = [[G.hour > 5 && G.hour < 17 ? 'Sleep until dark.' : 'Sleep until morning.', 'bed'], ...L.slice(0, 4).map((c, i) => [`Take out the ${SPEC[c.t].name}.`, i]), ['Leave.', 'no']], i = await ask(O.map((q) => q[0])), k = O[i]?.[1]; if (k === undefined || k === 'no') return;
-  if (k === 'bed') { G.black = true; try { await G.ui.fade(true, .8); G.pass(((G.hour > 5 && G.hour < 17 ? 21 : 8) - G.hour + 24) % 24); G.heal(); G.save(); await G.wait(.6); } finally { await G.ui.fade(false, .8); G.black = false; } G.ui.toast('Rested. Game saved.'); return; }
-  const s = L[k], w = kerb(h); G.fleet.clearSpot(w.x, w.z, 10); const c = G.fleet.add(G.fleet.make(s.t, w.x, w.z, w.h, s.c)); c.mods = s.m || null; c.keep = c.stay = c.mine = true; c.in.hb = true; retune(c); c.hp = c.S.hp * (s.hp ?? 1); c.settle?.(.016); c.y = G.city.ground(w.x, w.z, w.y); L.splice(k, 1); G.ui.way(c.x, c.z, 'Your car'); G.audio.door(c.x, c.z); G.save();
+  if (!owned(h)) { const i = await ask([`Buy it.  ${money(h.cost)}`, 'Just looking.']); if (i !== 0) return; if (G.money < h.cost) { G.ui.toast(`You are ${money(h.cost - G.money)} short`); return; } G.cash(-h.cost, h.name); cars(h); G.audio.ui(3); G.ui.card('Yours', h.name, 4, 'title'); G.ui.toast(GARAGES.includes(h) ? `Room for ${h.slots} cars. Drive one in, or walk in through the side door` : `Go in to sleep, or park up to ${h.slots === 1 ? 'one car' : h.slots + ' cars'} in the garage`); G.save(); return; }
 }
-function putAway(h, c) { const L = cars(h); L.push({ t: c.type, c: [...c.tint].slice(0, 3).map((v) => +v.toFixed(3)), hp: +(clamp(c.hp / c.S.hp, .1, 1)).toFixed(2), m: c.mods || undefined }); G.player.leave(true); G.after(.2, () => G.fleet.remove(c)); G.audio.door(c.x, c.z); G.ui.toast(`In the garage. ${L.length} of ${h.slots} ${h.slots === 1 ? 'space' : 'spaces'} used`); G.save(); }
+/** A night’s sleep, or a day’s. */
+export async function bed() { if (G.story.active && !G.story.active.m.free) { G.ui.toast('No time to sleep'); return; } G.black = true; try { await G.ui.fade(true, .8); G.pass(((G.hour > 5 && G.hour < 17 ? 21 : 8) - G.hour + 24) % 24); G.heal(); G.player.drunk = 0; G.save(); await G.wait(.6); } finally { await G.ui.fade(false, .8); G.black = false; } G.ui.toast('Rested. Game saved.'); }
+const record = (c) => ({ t: c.type, c: [...c.tint].slice(0, 3).map((v) => +v.toFixed(3)), hp: +(clamp(c.hp / c.S.hp, .1, 1)).toFixed(2), m: c.mods || undefined });
+function putAway(h, c) { if (!G.multi) { G.inside.enter('g_' + h.id, { car: true }).catch((e) => console.error(e)); return; } const L = cars(h); L.push(record(c)); G.player.leave(true); G.after(.2, () => G.fleet.remove(c)); G.audio.door(c.x, c.z); G.save(); }
+/** Walk or drive into a garage: every car kept there stands in its bay. */
+export function bringIn(I, h, car) {
+  const L = cars(h), R = I.room; if (car && car !== G.cab && L.length < h.slots) { L.push(record(car)); G.fleet.remove(car); }
+  L.slice(0, R.slots.length).forEach((q, i) => { const s = R.slots[i], c = G.fleet.add(G.fleet.make(q.t, s.x, s.z, s.h, q.c)); c.mods = q.m || null; c.keep = c.stay = c.mine = true; c.in.hb = true; c.in.t = 0; retune(c); c.hp = c.S.hp * (q.hp ?? 1); c.y = R.y; c.slot = s; c.rec = q; s.c = c; c.setDriver(false); });
+  if (car) { const s = R.slots[Math.min(L.length, R.slots.length) - 1]; if (s) { G.player.place(s.x + 1.5, s.z + .3, Math.PI); G.player.p.y = R.y; } G.audio.door(G.player.x, G.player.z); G.save(); } G.view.farAt.x = 1e9;
+}
+export function takeOut(c) { for (const h of ALL()) { const L = F_().homes[h.id]?.cars, i = L ? L.indexOf(c.rec) : -1; if (i >= 0) L.splice(i, 1); } c.rec = null; c.mine = c.keep = true; G.after(2, () => G.save()); }
+/** The workbench: the same work as a body shop, at cost. */
+export async function tune(R) { const P = G.player, L = R.slots.filter((s) => s.c).map((s) => s.c); if (!L.length) { G.ui.toast('There’s no car in here to work on'); return; } L.sort((a, b) => dist2(a.x, a.z, P.x, P.z) - dist2(b.x, b.z, P.x, P.z)); const i = L.length === 1 ? 0 : await ask([...L.slice(0, 4).map((c) => `The ${SPEC[c.type].name}`), 'Nothing']), c = L[i]; if (!c) return; await workshop({ name: 'Workbench' }, c); if (c.rec) Object.assign(c.rec, record(c)); G.save(); }
+export async function sellHome(id) { const h = ALL().find((q) => q.id === id), v = Math.round(h.cost * .6); if (cars(h).length) { G.ui.toast('Move your cars out first'); return; } const i = await ask([`Sell it.  ${money(v)}`, 'Keep it.']); if (i !== 0) return; await G.inside.leave({ keep: true }); delete F_().homes[h.id]; G.cash(v, h.name); G.ui.card('Sold', h.name, 3); await G.ui.fade(false, .5); G.black = false; G.save(); }
 
 // ------------------------------------------------------------ workshops
 export const WORKS = [at('Tenth Avenue Body & Paint', 40.7625, -73.9955), at('Allen Street Motors', 40.7192, -73.9900), at('Flatbush Fix-It', 40.6880, -73.9800), at('Broadway Junk & Tune', 40.7090, -73.9595), at('Runway Auto, Queens', 40.7662, -73.8790)];
@@ -39,7 +55,7 @@ async function workshop(w, c) {
   for (;;) {
     const m = c.mods || {}, base = 400 + Math.round((c.S.a * 60 + c.S.v * 8) / 50) * 50, hurt = Math.ceil((1 - c.hp / c.S.hp) * 260) + (c.scar || 0), step = (k, n, what) => ((m[k] || 0) < 3 ? [`${what}, stage ${(m[k] || 0) + 1} of 3.  ${money(base * n * ((m[k] || 0) + 1))}`, k, base * n * ((m[k] || 0) + 1)] : [`${what}: as good as it gets.`, 'max', 0]);
     const O = [[hurt ? `Repair.  ${money(Math.max(20, hurt))}` : 'Repair. (nothing to fix)', 'fix', hurt ? Math.max(20, hurt) : 0], [G.police.heat ? `New paint, and lose the police.  ${money(300 + G.police.heat * 250)}` : `New paint.  ${money(300)}`, 'paint', 300 + G.police.heat * 250], step('e', 2, 'Engine'), step('b', 1, 'Brakes and tyres'), step('p', 1.5, 'Armour'), ['Done.', 'no', 0]];
-    const q = O[await ask(O.map((o) => o[0]))]; if (!q || q[1] === 'no') return; if (G.player.car !== c || c.dead) return; if (q[1] === 'max') { G.ui.toast('It will not go any further than that'); continue; } if (G.money < q[2]) { G.ui.toast('You can’t afford that'); G.audio.ui(2); continue; }
+    const q = O[await ask(O.map((o) => o[0]))]; if (!q || q[1] === 'no') return; if (G.player.car !== c && !c.slot || c.dead) return; if (q[1] === 'max') { G.ui.toast('It will not go any further than that'); continue; } if (G.money < q[2]) { G.ui.toast('You can’t afford that'); G.audio.ui(2); continue; }
     if (q[1] === 'fix') { if (!hurt) continue; G.cash(-q[2], w.name); c.mend(); G.audio.ui(5); continue; }
     if (q[1] === 'paint') { if (G.police.heat && (G.police.seen || G.police.heat > 3)) { G.ui.toast(G.police.heat > 3 ? 'Too hot for this shop. Lose some of them first' : 'Not while they’re watching'); G.audio.ui(2); continue; } const i = await ask(PAINTS.map((p) => p[0])); if (i < 0) continue; G.cash(-q[2], w.name); const p = PAINTS[i][1]; c.tint[0] = p[0]; c.tint[1] = p[1]; c.tint[2] = p[2]; c.mend(); G.audio.swish(c.x, c.z); G.audio.ui(5); if (G.police.heat) { G.police.clear(true); G.ui.toast('A different car. Nobody looks twice'); } continue; }
     G.cash(-q[2], w.name); c.mods = { ...m, [q[1]]: (m[q[1]] || 0) + 1 }; retune(c); if (c === G.cab) F_().cab = c.mods; G.audio.clang(c.x, c.z); G.audio.ui(5); G.save();
@@ -144,9 +160,9 @@ export class Pastimes {
     if (c) {
       if (c.speed > 3 && !(c.V.craft && !c.wing?.air)) return null; if (!G.police.heat && c.speed < 5) { const L = TRIALS.filter((T) => fits(T, c) && (T.stops ? near(kerb(T), 24) : near(T, T.id === 'circuit' ? 1500 : 75))), say = (T) => `${T.name}${this.best(T.id) ? ` (${this.best(T.id)})` : ''}`, f = (T) => go(T.id, T.name, this.best(T.id) ? `Your best: ${clock(F_().medals[T.id].t)}` : 'Through every gate, as fast as you can.', (S) => trial(S, T)); if (L.length === 1) return { t: `Time trial: ${say(L[0])}`, f: () => f(L[0]) }; if (L.length) return { t: 'Time trials', f: async () => { const i = await ask([...L.map(say), 'Not now.']); if (L[i] && idle() && G.player.car === c) f(L[i]); } }; }
       if (!road(c) || c.speed > 1.5) return null; for (const w of WORKS) if (dist2(kerb(w).x, kerb(w).z, c.x, c.z) < 15 * 15) return { t: w.name, f: () => { workshop(w, c).catch((e) => console.error(e)); } };
-      for (const h of HOMES) if (owned(h) && c !== G.cab && !DUTY[c.type]?.x && dist2(kerb(h).x, kerb(h).z, c.x, c.z) < 14 * 14) { if (G.police.heat) return { t: 'Lose the police before you park', f: () => {} }; return cars(h).length < h.slots ? { t: 'Put this car in the garage', f: () => putAway(h, c) } : { t: 'The garage is full', f: () => {} }; } return null;
+      for (const h of ALL()) if (owned(h) && c !== G.cab && !DUTY[c.type]?.x && dist2(kerb(h).x, kerb(h).z, c.x, c.z) < 14 * 14) { if (G.police.heat) return { t: 'Lose the police before you park', f: () => {} }; return c.hl > 3.3 ? { t: 'Too long for the garage', f: () => {} } : cars(h).length < h.slots ? { t: 'Put this car in the garage', f: () => putAway(h, c) } : { t: 'The garage is full', f: () => {} }; } return null;
     }
-    if (G.police.heat) return null; for (const h of HOMES) if (near(door(h), 2.6)) return { t: owned(h) ? h.name : `${h.name}: for sale`, f: () => { atHome(h).catch((e) => console.error(e)); } };
+    if (G.police.heat) return null; for (const h of ALL()) if (!owned(h) && near(door(h), 2.6)) return { t: `${h.name}: for sale`, f: () => { atHome(h).catch((e) => console.error(e)); } };
     for (const J of LEAPS) if (near(door(J), 3)) return { t: `Take the lift to the roof${this.best(J.id) ? ` (${this.best(J.id)})` : ''}`, f: () => go(J.id, J.name, 'Jump. Open the parachute with Space.', (S) => leap(S, J)) }; return null;
   }
   update(dt) {
@@ -159,10 +175,10 @@ export class Pastimes {
   draw(F) { for (const b of this.close || []) if (b.y !== undefined && !F_().bags.includes(BAGS.indexOf(b))) { const d = Math.hypot(b.x - G.view.camera.position.x, b.z - G.view.camera.position.z); if (d < 90) F.hold('case', b.x, b.y + .95 + Math.sin(G.time * 2.2) * .08, b.z, G.time * 1.1); } }
 
   marks() {
-    const L = []; if (!G.story?.data) return L; for (const h of HOMES) L.push({ x: h.x, z: h.z, k: owned(h) ? 'home' : 'sale', name: owned(h) ? h.name : `${h.name}, ${money(h.cost)}` }); for (const w of WORKS) L.push({ x: w.x, z: w.z, k: 'work', name: w.name }); for (const T of TRIALS) L.push({ x: T.x, z: T.z, k: 'trial', name: `${T.name}: bring ${RIDE[T.kind]}${this.best(T.id) ? `, ${this.best(T.id)}` : ''}`, small: true }); for (const J of LEAPS) L.push({ x: J.x, z: J.z, k: 'leap', name: `Leap: ${J.name}${this.best(J.id) ? `, ${this.best(J.id)}` : ''}`, small: true });
+    const L = []; if (!G.story?.data) return L; for (const h of ALL()) L.push({ x: h.x, z: h.z, k: owned(h) ? (h.slots && GARAGES.includes(h) ? 'garage' : 'home') : 'sale', name: owned(h) ? h.name : `${h.name}, ${money(h.cost)}` }); for (const w of WORKS) L.push({ x: w.x, z: w.z, k: 'work', name: w.name }); for (const T of TRIALS) L.push({ x: T.x, z: T.z, k: 'trial', name: `${T.name}: bring ${RIDE[T.kind]}${this.best(T.id) ? `, ${this.best(T.id)}` : ''}`, small: true }); for (const J of LEAPS) L.push({ x: J.x, z: J.z, k: 'leap', name: `Leap: ${J.name}${this.best(J.id) ? `, ${this.best(J.id)}` : ''}`, small: true });
     for (const s of G.air?.marks() || []) L.push({ ...s, k: 'craft' }); for (const s of G.port?.stops || SHUTTLES) L.push({ x: s.x, z: s.z, k: 'bus', name: s.name }); L.push({ x: 9900, z: -4560, k: 'craft', name: 'LaGuardia Airport' }); return L;
   }
-  beacons() { if (!idle() || G.police.heat) return []; const L = [], P = G.player, c = P.car; if (c) { for (const w of WORKS) if (road(c) && near(w, 90)) L.push({ x: kerb(w).x, z: kerb(w).z, r: 2.6, c: 0xffcf5c }); for (const T of TRIALS) if (fits(T, c) && T.kind !== 'plane' && near(T, 200) && T.kind !== 'boat') { const q = T.stops ? kerb(T) : T; L.push({ x: q.x, z: q.z, r: 3, c: 0x57e0c0 }); } } else { for (const h of HOMES) if (near(h, 70)) L.push({ x: door(h).x, z: door(h).z, r: .8, c: owned(h) ? 0x7fd0ff : 0xbfd7e6 }); for (const J of LEAPS) if (near(J, 110)) L.push({ x: door(J).x, z: door(J).z, r: .9, c: 0xff9de1 }); } return L; }
+  beacons() { if (!idle() || G.police.heat) return []; const L = [], P = G.player, c = P.car; if (c) { for (const w of WORKS) if (road(c) && near(w, 90)) L.push({ x: kerb(w).x, z: kerb(w).z, r: 2.6, c: 0xffcf5c }); for (const T of TRIALS) if (fits(T, c) && T.kind !== 'plane' && near(T, 200) && T.kind !== 'boat') { const q = T.stops ? kerb(T) : T; L.push({ x: q.x, z: q.z, r: 3, c: 0x57e0c0 }); } } else { for (const h of ALL()) if (near(h, 70) && !owned(h)) L.push({ x: door(h).x, z: door(h).z, r: .8, c: 0xbfd7e6 }); for (const J of LEAPS) if (near(J, 110)) L.push({ x: door(J).x, z: door(J).z, r: .9, c: 0xff9de1 }); } return L; }
   /** The nearest of each kind of place, for the phone. */
   nearby() { const P = G.player, M = this.marks(), n = (k, label, f = () => true) => { const L = M.filter((m) => m.k === k && f(m)); if (!L.length) return null; const b = nearestOf(L, P.x, P.z); return { label, ...b, d: Math.hypot(b.x - P.x, b.z - P.z) }; }; return [n('work', 'Workshop: repairs, paint, upgrades'), n('home', 'Your nearest bed'), n('sale', 'Home for sale'), n('leap', 'Building to jump off'), n('trial', 'Time trial'), n('craft', 'Boats, helicopters and planes'), n('bus', 'Airport shuttle', (m) => !/LaGuardia/.test(m.name) || P.x > 5400)].filter(Boolean); }
 }

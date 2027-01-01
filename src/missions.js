@@ -5,10 +5,13 @@ import { SPOT, LL } from './places.js';
 import { speak, voiceOf } from './kit.js';
 import { ACT1, ACT2 } from './tale1.js';
 import { ACT3, ACT4, ENDING } from './tale2.js';
+import { NEW } from './tale3.js';
 import { shopDolly, shopLiang, shopGarage, FRONTS } from './crime.js';
 
 export { ENDING };
-export const MISSIONS = [...ACT1, ...ACT2, ...ACT3, ...ACT4];
+/** The chapters behind doors, and which one each of them follows. */
+const AFTER = { stones: ['branch'], balance: ['locked'], refund: ['milk'], evidence: ['tuesday'], fare: ['plan', 'tide'], block: ['receipts'], armoured: ['eve'], closing: ['meter'] };
+export const MISSIONS = [NEW.clark, ...[...ACT1, ...ACT2, ...ACT3, ...ACT4].flatMap((m) => [m, ...(AFTER[m.id] || []).map((k) => NEW[k])])];
 export const AT = Object.fromEntries(MISSIONS.map((m, i) => [m.id, i]));
 const N = (id) => AT[id], F = (who, name, at, chat, o = {}) => ({ who: who === 'liang' ? 'mrsliang' : who, w: who, name, at, voice: voiceOf(who), chat, ...o });
 

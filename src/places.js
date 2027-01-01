@@ -22,7 +22,7 @@ export const HOSPITALS = [P('the downtown hospital on William Street', 40.7102, 
 
 /** Spots the story uses. */
 export const SPOT = {
-  garage: P('Nowak\u2019s Garage', 40.7512, -74.0048), bar: P('The Night Ferry', 40.7474, -73.9862), liang: P('Liang\u2019s Tea House', 40.7152, -73.9984), lena: P('Lena\u2019s office', 40.7187, -73.9897), tower: P('Crownpoint tower', 40.7527, -74.0012), home: P('Danny\u2019s place', 40.7263, -73.9862), pier: P('Pier 36 sheds', 40.7103, -73.9868), wall: P('Broad and Wall', 40.7069, -74.0108), seaport: P('Fulton and South', 40.7063, -74.0030), central: P('Grand Central', 40.7520, -73.9782), heliport: P('the downtown heliport', 40.7018, -74.0098), park: P('Tompkins Square', 40.7265, -73.9817), wash: P('Washington Square', 40.7308, -73.9975), midtown: P('Madison and 48th', 40.7567, -73.9763), courts: P('Foley Square', 40.7142, -74.0033),
+  garage: P('Nowak\u2019s Garage', 40.7512, -74.0048), bar: P('The Night Ferry', 40.7474, -73.9862), liang: P('Liang\u2019s Tea House', 40.7152, -73.9984), lena: P('Lena\u2019s office', 40.7187, -73.9897), tower: P('Crownpoint tower', 40.7527, -74.0012), home: P('55 Clark Street', 40.6975, -73.9931), pier: P('Pier 36 sheds', 40.7103, -73.9868), wall: P('Broad and Wall', 40.7069, -74.0108), seaport: P('Fulton and South', 40.7063, -74.0030), central: P('Grand Central', 40.7520, -73.9782), heliport: P('the downtown heliport', 40.7018, -74.0098), park: P('Tompkins Square', 40.7265, -73.9817), wash: P('Washington Square', 40.7308, -73.9975), midtown: P('Madison and 48th', 40.7567, -73.9763), courts: P('Foley Square', 40.7142, -74.0033),
 };
 export const nearestOf = (L, x, z) => L.reduce((b, p) => ((p.x - x) ** 2 + (p.z - z) ** 2 < (b.x - x) ** 2 + (b.z - z) ** 2 ? p : b), L[0]);
 

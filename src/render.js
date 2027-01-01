@@ -136,8 +136,11 @@ export class View {
     this.hemi.color.copy(K[3]); this.hemi.groundColor.copy(K[4]); this.hemi.intensity = 1.9; U.uSkyA.value.copy(K[3]);
     const night = this.night = smooth(3, -6, el); U.uNight.value = night; S.glow.value = night * (.75 + this.cloud * .6); U.uWet.value = this.wet; U.uHour.value = this.hour % 24;
     U.uHaze.value.copy(K[2]).multiplyScalar(.86).lerp(K[1], .22); U.uHazeSun.value.copy(K[2]).lerp(K[0], .10 * dim); U.uHazeD.value = lerp(.00026, .0011, Math.max(over * .55, this.wet * .8)) * (1 + night * .5);
-    this.baseExp = lerp(a[6], b[6], t) * (1 + over * .35);
+    this.baseExp = lerp(a[6], b[6], t) * (1 + over * .35); if (this.room) this._indoors(this.room);
   }
+  /** A room brings its own light: lamps instead of street lamps, a little glow from the walls, no sun, no haze. */
+  enterRoom(R) { this.room = R; this.fresh = this.dry = true; this.farAt.x = 1e9; if (R) { this.scene.add(R.group); this.thick0 = this.thick; this.thick = .00002; this.lamps(R.lamps, R.mid[0], R.mid[1]); } else { this.thick = this.thick0; U.uLamp.value.setRGB(1, .79, .56); } }
+  _indoors(R) { const l = R.lampTint, k = R.soft ?? 1; U.uSunDir.value.set(.18, 1, .12).normalize(); this.near.color.setRGB(...l); this.near.intensity = .30 * k; U.uSunCol.value.setRGB(l[0] * .3, l[1] * .3, l[2] * .3); this.hemi.color.setRGB(.42 * l[0], .42 * l[1], .44 * l[2]); this.hemi.groundColor.setRGB(.26 * l[0], .22 * l[1], .18 * l[2]); this.hemi.intensity = .85 * k; U.uSkyA.value.copy(this.hemi.color); U.uZen.value.setRGB(.10, .10, .11); U.uHor.value.setRGB(.16, .15, .14); U.uNight.value = 1; this.night = .25; U.uWet.value = 0; U.uHazeD.value = 0; U.uLamp.value.setRGB(...l); this.baseExp = R.exp; }
 
   _place(l, c, dir) { // follow the player in whole texels so shadow edges never crawl
     const h = l.half, tx = 2 * h / l.shadow.mapSize.x, z = dir, up = Math.abs(z.y) > .99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);

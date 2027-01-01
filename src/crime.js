@@ -5,8 +5,9 @@ import { bus, clamp, rand, pick, chance, dist2, money } from './core.js';
 import { SPOT, LL, LANDMARKS, hoodAt } from './places.js';
 import { speak, voiceOf, THUGS, SUITS, WHO } from './kit.js';
 import { ARMS } from './arms.js';
+import { AT } from './missions.js';
 
-const S_ = (name, a, b) => ({ name, ...LL(a, b) }), flag = (id) => G.story.data.i > IDX[id], IDX = { rocky: 3, hands: 4, shopping: 6, tea: 7, balance: 8, evidence: 11, block: 16, wake: 17 };
+const S_ = (name, a, b) => ({ name, ...LL(a, b) }), flag = (id) => G.story.data.i > IDX[id], IDX = new Proxy({}, { get: (_, k) => AT[k] });
 const FD = () => (G.story.data.crime = G.story.data.crime || { own: {}, robbed: {}, sold: 0, jobs: 0 });
 
 // ------------------------------------------------------------ what you can own
@@ -17,7 +18,7 @@ export const FRONTS = [
   { id: 'fight', cost: 60000, rate: 2300, ...S_('The Pit, under the bridge', 40.7118, -73.9945), say: 'liang: Men hit each other, other men bet. The oldest bank there is.' },
   { id: 'funeral', cost: 95000, rate: 3600, ...S_('Everlast & Sons Funeral Home', 40.7265, -74.0035), say: 'liang: A funeral home. Very steady. And very useful, for you.' },
 ];
-const SHOPS = [['Lucky Penny Deli', 40.7232, -73.9885], ['Bodega Nueve', 40.7285, -73.9815], ['Corner Kingdom', 40.7198, -73.9935], ['All Nite Liquor', 40.7352, -73.9988], ['Smoke & Mirrors', 40.7305, -74.0008], ['Cash Cow Checks', 40.7462, -73.9935], ['Gold Tooth Jewellers', 40.7189, -73.9958], ['Mega Snack', 40.7541, -73.9868], ['Pills & Things', 40.7435, -73.9812], ['Fulton Fine Wines', 40.7095, -74.0062], ['Uptown Loans', 40.7622, -73.9862], ['The Vape Escape', 40.7265, -73.9948], ['Second Ave Spirits', 40.7515, -73.9715], ['Tenth Ave Gas & Grub', 40.7585, -73.9965]].map((a, i) => ({ id: 's' + i, ...S_(...a) }));
+export const SHOPS = [['Lucky Penny Deli', 40.7232, -73.9885], ['Bodega Nueve', 40.7285, -73.9815], ['Corner Kingdom', 40.7198, -73.9935], ['All Nite Liquor', 40.7352, -73.9988], ['Smoke & Mirrors', 40.7305, -74.0008], ['Cash Cow Checks', 40.7462, -73.9935], ['Gold Tooth Jewellers', 40.7189, -73.9958], ['Mega Snack', 40.7541, -73.9868], ['Pills & Things', 40.7435, -73.9812], ['Fulton Fine Wines', 40.7095, -74.0062], ['Uptown Loans', 40.7622, -73.9862], ['The Vape Escape', 40.7265, -73.9948], ['Second Ave Spirits', 40.7515, -73.9715], ['Tenth Ave Gas & Grub', 40.7585, -73.9965]].map((a, i) => ({ id: 's' + i, ...S_(...a) }));
 const PRICE = { sedan: 900, hatch: 650, coupe: 2600, suv: 1900, van: 1200, truck: 2100, bus: 3200, police: 2900, taxi: 700, muscle: 2300, limo: 3400, ambulance: 2600, fire: 5200, garbage: 1700, moto: 1100, scooter: 300, bicycle: 60 };
 const spotOf = (s) => (s.w ||= G.net.walkSpot(s.x, s.z, 1.7)), near = (s, r) => dist2(G.player.x, G.player.z, s.x, s.z) < r * r;
 
@@ -44,6 +45,9 @@ const SIDE = {
 };
 const start = (k) => { const m = SIDE[k]; G.story.start({ id: 'side_' + k, side: true, free: true, name: m.name, about: m.about, done: 'Job done', stages: [{ car: true, run: m.run }] }); };
 
+/** Whoever is minding the shop, as somebody to put behind the counter. */
+export const robbedLately = (s) => stamp() - (FD().robbed[s.id] ?? -99) < 10;
+export const clerk = (s, x, z) => ({ who: 'crowd', x, z, h: -Math.PI / 2, staff: true, title: s.name, key: 'clerk', hp: 100, text: () => '', talk: (p) => { const k = { s, st: 'idle', p }; p.verb = `Rob ${s.name}`; return G.crime._stick(k); }, brain: (p) => { p.verb = `Rob ${s.name}`; return false; } });
 // ------------------------------------------------------------ on the street
 export class Crime {
   constructor() { this.t = 0; this.clerk = null; this.raid = rand(300, 600); bus.on('gunshot', () => { if (this.clerk && this.clerk.st === 'till') this.clerk.scare = 1; }); }
@@ -68,6 +72,7 @@ export class Crime {
 
   /** Whoever is minding the shop stands in its doorway. */
   _shops() {
+    if (!G.multi) return;
     const P = G.player, K = this.clerk; if (K) { const p = K.p; if (K.loading) return; if (!p || p.gone || Math.hypot(p.x - P.x, p.z - P.z) > 75 && K.st !== 'till' || G.story.active) { if (p && !p.gone) G.people.remove(p); this.clerk = null; } return; } if (G.story.active) return;
     for (const s of SHOPS) { if (!near(s, 48) || stamp() - (FD().robbed[s.id] ?? -99) < 10) continue; const w = spotOf(s), k = this.clerk = { s, st: 'idle', loading: true }, a = G.people._pick(w.x, w.z); if (!a) { this.clerk = null; return; } const p = G.people.add(a.name, { x: w.x, z: w.z, h: w.h, kind: 'cast', hp: 100 }); k.loading = false; if (!p) { this.clerk = null; return; } k.p = p; p.title = s.name; p.verb = `Rob ${s.name}`; p.fh = w.h; p.y = G.city.ground(w.x, w.z, w.y); p.me = null; p.brain = (q) => { if (k.st === 'idle') { q.stop(); q.look = q.d < 7 ? P.p : null; } else if (k.st === 'till') { q.stop(); q.turnTo(P.x, P.z); } }; p.onTalk = () => this._stick(k); return; }
   }

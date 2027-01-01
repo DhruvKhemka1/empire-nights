@@ -98,12 +98,15 @@ export class City {
 
   /** Decide what should be resident. `vx,vz` lets a fast car pull in the squares it is about to reach. */
   /** The covered stretch of street this point is under, or null. */
-  cover(x, z, y = -99) { for (const c of this.meta.cover || []) { const a = x - c[0], b = z - c[1], s = a * c[2] + b * c[3]; if (Math.abs(s) < c[4] && Math.abs(b * c[2] - a * c[3]) < c[5] && y < c[6] + c[7] * s) return c; } return null; }
+  cover(x, z, y = -99) { if (this.room) return this.room.cover(); for (const c of this.meta.cover || []) { const a = x - c[0], b = z - c[1], s = a * c[2] + b * c[3]; if (Math.abs(s) < c[4] && Math.abs(b * c[2] - a * c[3]) < c[5] && y < c[6] + c[7] * s) return c; } return null; }
+  /** Everything else asks this class about walls and floors; while you are in a building the room answers. */
+  enterRoom(R) { this.room = R; this.last = 0; if (R) { U.uCovA.value.set(R.mid[0], R.mid[1], 1, 0); U.uCovB.value.set(400, 400, R.y + 60, 0); } }
   _cover(x, z) {
     let best = null, d = 420; for (const c of this.meta.cover || []) { const q = Math.hypot(x - c[0], z - c[1]) - c[4]; if (q < d) { d = q; best = c; } }
     if (best) { U.uCovA.value.set(best[0], best[1], best[2], best[3]); U.uCovB.value.set(best[4], best[5], best[6], best[7]); } else U.uCovB.value.set(0, 0, 0, 0);
   }
   update(x, z, vx = 0, vz = 0) {
+    if (this.room) return;
     this._cover(x, z); { const R = this.at(x); if (R !== this.region) this._enter(R); }
     if (this.view.lost) return; const now = performance.now(); if (now - (this.last || 0) < 180) return; this.last = now;
     const ax = x + vx * 2.6, az = z + vz * 2.6, view = this.view.q.view; let changed = false;
@@ -127,6 +130,7 @@ export class City {
   }
   /** Called every frame: at most one full square, or a few light ones, is handed to the GPU. */
   integrate() {
+    if (this.room) return;
     let budget = 4;
     for (const e of this.near.values()) if (e.state === 'ready') { this._build(e); this._mask(); return; }
     for (const e of this.far.values()) if (e.state === 'ready') { e.state = 'live'; amend(e.a, e.t.R.x0 + e.t[0] * this.T, e.t.R.z0 + e.t[1] * this.T, this.T, this.meta.q, this.meta.qoff); e.b = this._mesh(geo(e.a, 'b_', WALLS), this.mWall, e.t, 4, true); e.b.castShadow = true; e.b.layers.enable(1); e.a = null; this._mask(); if (--budget <= 0) return; }
@@ -171,26 +175,26 @@ export class City {
     this.mask.needsUpdate = true;
   }
   /** True once every full-detail square that should surround this point is in place. */
-  ready(x, z) { for (const [k, t] of this.tiles) if (this._gap(t, x, z) < 130) { const e = this.near.get(k); if (!e || e.state !== 'live') return false; } return true; }
+  ready(x, z) { if (this.room) return true; for (const [k, t] of this.tiles) if (this._gap(t, x, z) < 130) { const e = this.near.get(k); if (!e || e.state !== 'live') return false; } return true; }
 
   /** How open the sky is here, 0..1. */
-  sky(x, z, y) { if (this.decks.on(x, z, y)) return 1; const R = this.at(x), L = R.lightM, i = clamp(Math.floor((x - L.x0) / L.res), 0, L.w - 1), j = clamp(Math.floor((z - L.z0) / L.res), 0, L.h - 1); return R.lightA[j * L.w + i] / 255; }
+  sky(x, z, y) { if (this.room) return 0; if (this.decks.on(x, z, y)) return 1; const R = this.at(x), L = R.lightM, i = clamp(Math.floor((x - L.x0) / L.res), 0, L.w - 1), j = clamp(Math.floor((z - L.z0) / L.res), 0, L.h - 1); return R.lightA[j * L.w + i] / 255; }
 
   // ------------------------------------------------------------------ physics queries
   // Each of these takes the height y of whoever is asking: up on a bridge the answer is the bridge (see decks.js).
   terrain(x, z, y) {
-    const D = this.decks.on(x, z, y); if (D) return D.y; const R = this.at(x), { hg, hnx, hnz } = R.meta, fx = clamp((x - R.x0) / hg, 0, hnx - 1.001), fz = clamp((z - R.z0) / hg, 0, hnz - 1.001), i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, h = R.h, o = j * hnx + i;
+    if (this.room) return this.room.y; const D = this.decks.on(x, z, y); if (D) return D.y; const R = this.at(x), { hg, hnx, hnz } = R.meta, fx = clamp((x - R.x0) / hg, 0, hnx - 1.001), fz = clamp((z - R.z0) / hg, 0, hnz - 1.001), i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, h = R.h, o = j * hnx + i;
     return ((h[o] * (1 - a) + h[o + 1] * a) * (1 - b) + (h[o + hnx] * (1 - a) + h[o + hnx + 1] * a) * b) / 100;
   }
   _raw(x, z) { const k = this.key(x, z); if (k < 0) return 0; const e = this.near.get(k); if (!e || !e.surface) return this.tiles.has(k) ? 31 : 0; return e.surface[(((z - e.t.R.z0) % this.T) | 0) * this.T + (((x - e.t.R.x0) % this.T) | 0)]; }
-  surface(x, z, y) { return this.decks.on(x, z, y) ? 1 : this._raw(x, z) >> 4; }
-  raised(x, z) { const a = x - .5, b = z - .5, tx = a - Math.floor(a), tz = b - Math.floor(b), r = (i, j) => (this._raw(a + i + .001, b + j + .001) & 15) / 15; return (r(0, 0) * (1 - tx) + r(1, 0) * tx) * (1 - tz) + (r(0, 1) * (1 - tx) + r(1, 1) * tx) * tz; }
+  surface(x, z, y) { if (this.room) return 2; return this.decks.on(x, z, y) ? 1 : this._raw(x, z) >> 4; }
+  raised(x, z) { if (this.room) return 0; const a = x - .5, b = z - .5, tx = a - Math.floor(a), tz = b - Math.floor(b), r = (i, j) => (this._raw(a + i + .001, b + j + .001) & 15) / 15; return (r(0, 0) * (1 - tx) + r(1, 0) * tx) * (1 - tz) + (r(0, 1) * (1 - tx) + r(1, 1) * tx) * tz; }
   /** Height you stand on: terrain plus the kerb. Water drops away. */
-  ground(x, z, y) { const D = this.decks.on(x, z, y); if (D) return D.y; return this.surface(x, z) === 0 ? -1.4 : this.terrain(x, z) + this.raised(x, z) * .15; }
+  ground(x, z, y) { if (this.room) return this.room.y; const D = this.decks.on(x, z, y); if (D) return D.y; return this.surface(x, z) === 0 ? -1.4 : this.terrain(x, z) + this.raised(x, z) * .15; }
 
   /** The highest thing to stand on here that is no higher than y: the ground or a roof. */
   deck(x, z, y) {
-    let d = this.ground(x, z, y); this._cells(x, z, .1, (c, i) => { const t = c.top[i]; if (t > d && t <= y && City.inside(c.xy, c.off[i] * 2, c.off[i + 1] * 2, x, z)) d = t; });
+    if (this.room) return this.room.y; let d = this.ground(x, z, y); this._cells(x, z, .1, (c, i) => { const t = c.top[i]; if (t > d && t <= y && City.inside(c.xy, c.off[i] * 2, c.off[i + 1] * 2, x, z)) d = t; });
     const L = this.blockAt.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (L) for (const q of L) { const dx = x - q.x, dz = z - q.z; if (q.top > d && q.top <= y && Math.abs(dx * q.ux + dz * q.uz) < q.a && Math.abs(dx * q.vx + dz * q.vz) < q.b) d = q.top; } return d;
   }
 
@@ -220,6 +224,7 @@ export class City {
   static inside(xy, a, b, x, z) { let c = false; for (let i = a, j = b - 2; i < b; j = i, i += 2) if ((xy[i + 1] > z) !== (xy[j + 1] > z) && x < (xy[j] - xy[i]) * (z - xy[i + 1]) / (xy[j + 1] - xy[i + 1]) + xy[i]) c = !c; return c; }
   /** Push a circle out of buildings. Returns the wall normal if it touched one. */
   push(p, r, y = 0) {
+    if (this.room) return this.room.push(p, r, y);
     { const D = this.decks.on(p.x, p.z, y - .5); if (D && y < D.y + 7) return this.decks.hold(p, r, D); }
     let hit = null; const R = this.at(p.x);
     this._cells(p.x, p.z, r, (c, i) => {
@@ -234,6 +239,7 @@ export class City {
   }
   /** Distance along a ray to the first building or the ground. */
   ray(ox, oy, oz, dx, dy, dz, max) {
+    if (this.room) return this.room.ray(ox, oy, oz, dx, dy, dz, max);
     let best = max; const s = ++this.stamp, h = Math.hypot(dx, dz), R = this.at(ox);
     if (h > 1e-4) {
       const ux = dx / h, uz = dz / h, N = this.T / CELL; let cx = Math.floor((ox - R.x0) / CELL), cz = Math.floor((oz - R.z0) / CELL); const sx = ux > 0 ? 1 : -1, sz = uz > 0 ? 1 : -1;

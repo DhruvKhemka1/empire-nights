@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Kit, blocks, settle } from './build.js';
 import { lit, thru, U } from './light.js';
 import { barricade, closedSign } from './limits.js';
+import { profile } from './decks.js';
 
 const DEEP = -3, SHORE = 2;                                 // how far piers go down into the river; how high the far shore lies
 export const STONE = 2;
@@ -49,10 +50,6 @@ export function arched(K, map, n, s0, s1, bot, top, arches, depth, back) {
   wall(s, s1);
 }
 /** A smooth curve through [t, y] points. */
-function profile(k) {
-  const n = k.length, g = (i) => (k[i + 1][1] - k[i][1]) / (k[i + 1][0] - k[i][0]), m = k.map((_, i) => i === 0 ? g(0) : i === n - 1 ? g(n - 2) : (g(i - 1) + g(i)) / 2);
-  return (t) => { if (t <= k[0][0]) return k[0][1]; if (t >= k[n - 1][0]) return k[n - 1][1]; let i = 0; while (t > k[i + 1][0]) i++; const h = k[i + 1][0] - k[i][0], u = (t - k[i][0]) / h, v = u * u, w = v * u; return (2 * w - 3 * v + 1) * k[i][1] + (w - 2 * v + u) * h * m[i] + (3 * v - 2 * w) * k[i + 1][1] + (w - v) * h * m[i + 1]; };
-}
 
 // ---------------------------------------------------------------------------------------------------------------- one bridge under construction
 class Work {
@@ -147,6 +144,8 @@ function anchorage(S, z0, z1, w, top, o = {}) {
   for (const e of [-1, 1]) { arched(K, (s, y, q) => [e * (w - q), y, c + s], [e, 0, 0], -d / 2, d / 2, low + 3, top - 2.4, A(d, o.long ?? 3), 1.3, niche(K, 0x6c6254)); arched(K, (s, y, q) => [s, y, c + e * (d / 2 - q)], [0, 0, e], -w, w, low + 3, top - 2.4, A(w * 2, o.wide ?? 3), 1.3, niche(K, 0x6c6254)); }
   K.paint(col, .84, 0, 0, STONE); K.box(w * 2 + 1.8, 1.1, d + 1.8, 0, top - 2.4, c); K.box(w * 2 + .5, 1.3, d + .5, 0, top - 1.3, c); if (z1 < S.b.far) S.solid(-w - .7, w + .7, z0 - .7, z1 + .7, top + 40);
 }
+/** The sloping roadway over an anchorage, whose own top is level: low walls make up the difference. */
+function crown(S, t0, t1, w, top, col = PALE) { viaduct(S, t0, t1, w, { low: top - .9, plain: true, ends: false, first: false, col }); }
 /** The main cables of a suspension bridge with everything that hangs from them. `X` are the places across the deck. */
 function cables(S, X, o) {
   const { Y } = S, [ta, tb] = S.b.tower, { top, dip, r, col, back, foot, hang, every, to, ropeR = .045, low = 0 } = o, mid = (ta + tb) / 2, half = (tb - ta) / 2, k = (top - dip) / (half * half);
@@ -169,7 +168,7 @@ function under(S, T, X, drop = 1.9) { const { K, Y } = S; for (const t of T) for
 function flag(K, y) { K.paint(0xb9b9b4, .35, .7); K.cyl(.09, .06, 9.5, 6, 0, y); const w = 5.6, h = 3, n = 5, X = (i) => i / n * w, Zq = (i) => Math.sin(i * 1.15) * .34 * i / n, dn = (i) => i / n * .55; for (let s = 0; s < 13; s++) for (let i = 0; i < n; i++) { const c = s < 7 && i < 2, y0 = y + 9.2 - h * (s + 1) / 13, y1 = y0 + h / 13; K.paint(c ? 0x23305c : s % 2 ? 0xe9e6df : 0x9c2430, .8); K.quad([X(i), y0 - dn(i), Zq(i)], [X(i + 1), y0 - dn(i + 1), Zq(i + 1)], [X(i + 1), y1 - dn(i + 1), Zq(i + 1)], [X(i), y1 - dn(i), Zq(i)], true); } }
 function gothicTower(S, t) {
   const { K, Y } = S, y = Y(t), glow = -(y - 1) / 100, st = (w, d, a, b, w1, d1) => taper(K, 0, 0, a, b, w, d, w1, d1), H = 84; K.push(0, 0, t); K.paint(0x94897a, .88, 0, glow, STONE);
-  st(47, 21, DEEP, 4.5, 46.4, 20.4); st(44, 18.4, 4.5, 24, 43.6, 18); st(43, 17.5, 24, y - 1.4, 42.8, 17.3); K.box(44.6, 1.5, 19, 0, y - 1.4, 0);
+  st(47, 21, DEEP, 4.5, 46.4, 20.4); st(44, 18.4, 4.5, 24, 43.6, 18); st(43, 17.5, 24, y - 1.4, 42.8, 17.3); K.box(44.6, 1.1, 19, 0, y - 1.45, 0);
   for (const x of [-17, 0, 17]) { const w = x ? 6.4 : 4.4; taper(K, x, 0, 4.5, y - 1.4, w, 20.2, w, 19.2); }
   const hz = 7.7, hx = 21.1, A = [-7.75, 7.75].map((c) => ({ c, hw: 5.15, spring: 60.5, gothic: 2.1, base: y })); for (const e of [-1, 1]) { arched(K, (s, q, d) => [s * e, q, e * (hz - d)], [0, 0, e], -hx, hx, y, 77.5, A, hz); face(K, [e * hx, y, -hz], [e * hx, y, hz], [e * hx, 77.5, hz], [e * hx, 77.5, -hz], [e, 0, 0]);
     for (const a of A) { const L = curve(a), O = curve({ ...a, hw: a.hw + .95, gothic: 2.02 }); for (let k = 0; k < L.length - 1; k++) { const z = e * (hz + .28); face(K, [...L[k], z], [...L[k + 1], z], [...O[k + 1], z], [...O[k], z], [0, 0, e]); face(K, [...O[k], z], [...O[k + 1], z], [...O[k + 1], e * hz], [...O[k], e * hz], [O[k][0] - a.c, O[k][1] - a.spring, 0]); } }                  // the moulding round each arch
@@ -179,7 +178,7 @@ function gothicTower(S, t) {
 function brooklyn(S) {
   const { K, Y } = S, w = 13.2, tan = 0x8d785c, far = S.b.far, E = far; const [open, solid] = [[[-446, -391], [-335, -317], [-127, -75]], [[-496, -446], [-391, -335], [-317, -127], [-75, -39]]];
   for (const [a, b] of solid) viaduct(S, a, b, w, { ends: true, open: a === S.b.foot || a === -496 }); for (const [a, b] of open) { floor(S, a, b, w, { every: 2.6, deep: .75, col: tan, ribs: [-9, -4.5, 0, 4.5, 9], rib: .7, edge: 1.1 }); road(S, a, b, w); for (const e of [-1, 1]) truss(S, e * w, a, b, { panel: 4.4, lo: -.6, hi: 1.9, chord: .34, post: .2, lace: .16, col: tan, cross: true, every: 2 }); }
-  under(S, [-432, -418, -404], [-7, 7]); under(S, [-326], [-7, 7]); under(S, [-116, -101, -86], [-8, 8]); anchorage(S, -39, 0, 18, Y(-10) + .1, { long: 2, wide: 2 }); anchorage(S, far, far + 39, 18, Y(far) + .1, { long: 2, wide: 2 });
+  under(S, [-432, -418, -404], [-7, 7]); under(S, [-326], [-7, 7]); under(S, [-116, -101, -86], [-8, 8]); anchorage(S, -39, 0, 18, Y(-39) - .4, { long: 2, wide: 2 }); crown(S, -39, 0, w, Y(-39) - .4); anchorage(S, far, far + 39, 18, Y(far + 39) - .4, { long: 2, wide: 2 }); crown(S, far, far + 39, w, Y(far + 39) - .4);
   floor(S, 0, E, w + .5, { every: 2.35, deep: .8, wide: .22, col: tan, ribs: [-10.5, -7, -3.4, 3.4, 7, 10.5], rib: .55, edge: .6 }); road(S, 0, E, w);
   for (const e of [-1, 1]) { truss(S, e * w, 0, E, { panel: 4.7, lo: 0, hi: 5.2, chord: .36, post: .3, lace: .17, col: tan, cross: true }); truss(S, e * 3.7, 0, E, { panel: 4.7, lo: 0, hi: 5.2, chord: .36, post: .3, lace: .17, col: tan }); }
   for (let t = 4.7; t < E; t += 9.4) S.rope([[-w, Y(t) + 5.2, t], [w, Y(t) + 5.2, t]], .13, tan); { const n = 60; for (let i = 0; i < n; i++) { const a = E * i / n, b = E * (i + 1) / n, p = (x, y, z) => [x, Y(z) + y, z]; K.paint(0x7a6750, .9); K.quad(p(-2.4, 5.5, a), p(-2.4, 5.5, b), p(2.4, 5.5, b), p(2.4, 5.5, a)); K.quad(p(-2.4, 5.35, a), p(2.4, 5.35, a), p(2.4, 5.35, b), p(-2.4, 5.35, b)); } for (const e of [-1, 1]) for (const h of [6, 6.55]) S.rope(Array.from({ length: 61 }, (_, i) => [e * 2.4, Y(E * i / 60) + h, E * i / 60]), .035, tan); }
@@ -215,7 +214,7 @@ function manhattan(S) {
   under(S, [-98, -84, -70], [-12, 0, 12], 2); under(S, [-26, -13], [-10, 10], 2); under(S, [52, 64], [-10, 10], 2); under(S, [135, 147], [-10, 10], 2);
   for (const [a, b] of [[-109, a0], [a1, far]]) { floor(S, a, b, w, deep); road(S, a, b, 6); for (const x of [-14.6, -6.1, 6.1, 14.6]) truss(S, x, a, b, { panel: 6.1, lo: -.5, hi: 6.7, chord: .62, post: .42, lace: .40, col: blue });
     const n = Math.round((b - a) / 12.2); for (const e of [-1, 1]) for (let i = 0; i < n; i++) { const p = lerp(a, b, i / n), q = lerp(a, b, (i + 1) / n), v = (x, y, z) => [e * x, Y(z) + y, z]; K.paint(blue, .7, .2); face(K, v(5.8, 6.9, p), v(15.4, 6.9, p), v(15.4, 6.9, q), v(5.8, 6.9, q), [0, -1, 0]); face(K, v(15.4, 6.6, p), v(15.4, 6.6, q), v(15.4, 8.3, q), v(15.4, 8.3, p), [e, 0, 0]); K.paint(0x3d3e41, .93, 0, 0, ROAD); face(K, v(5.8, 7.2, p), v(15.4, 7.2, p), v(15.4, 7.2, q), v(5.8, 7.2, q), [0, 1, 0]); beam(K.paint(blue, .6, .3), v(5.8, 6.4, p), v(15.4, 6.4, p), .4, .7); for (const h of [.3, 1.3, 2.6]) S.rope([v(18.2, h, p), v(18.2, h, q)], .04, blue); S.rope([v(18.2, 0, p), v(18.2, 2.6, p)], .05, blue); } }
-  anchorage(S, a0, a1, 24, Y(a0) - .5, { long: 4, wide: 3, col: 0x9d9687 }); road(S, a0, a1, w); for (const e of [-1, 1]) truss(S, e * 14.6, a0, a1, { panel: 6.1, lo: .2, hi: 6.7, chord: .62, post: .42, lace: .40, col: blue }); anchorage(S, far, far + 72, 24, Y(far) - .3, { long: 4, wide: 3, col: 0x9d9687 });
+  anchorage(S, a0, a1, 24, Y(a0) - .5, { long: 4, wide: 3, col: 0x9d9687 }); road(S, a0, a1, w); for (const e of [-1, 1]) truss(S, e * 14.6, a0, a1, { panel: 6.1, lo: .2, hi: 6.7, chord: .62, post: .42, lace: .40, col: blue }); anchorage(S, far, far + 72, 24, Y(far + 72) - .4, { long: 4, wide: 3, col: 0x9d9687 }); crown(S, far, far + 72, w, Y(far + 72) - .4, 0x9d9687);
   for (const t of S.b.tower) blueTower(S, t, blue); cables(S, [-14.6, -6.1, 6.1, 14.6], { top: 97, dip: Y(780) + 8.4, r: .27, col: 0x587f99, back: [a1 - 6, far + 6], foot: [Y(a1) + 7, Y(far) + 7], hang: { side: true }, every: 6.1, to: 6.7, ropeR: .07, ropeCol: 0x6d8fa5, beads: 0xe8f2ff, low: 10 }); deckLamps(S, a1, far, 15.2, 12.6); deckLamps(S, -109, a0, 15.2, 12.6);
   ramp(S, far + 72, 0x9d9687); lanes(S, [[-206, -108, 6.2], [a0, a1, 6.2], [far, far + 72, 6.2]]);
 }
@@ -235,7 +234,7 @@ function williamsburg(S) {
   const { K, Y } = S, w = 18, grey = 0x7b8388, rose = 0x8d5148, far = S.b.far, [a0, a1] = S.b.block, X = 11; viaduct(S, S.b.way.start, -499, w, { bay: 10, col: 0x99948a, open: true });
   floor(S, -499, a0, w, { every: 5.2, deep: 1.1, wide: .4, col: grey, ribs: [-14.6, -10.6, -6.4, -2.2, 2.2, 6.4, 10.6, 14.6], rib: .7, edge: 1.5 }); road(S, -499, a0, w); for (const e of [-1, 1]) for (const h of [.5, 1.1, 1.9]) S.rope(Array.from({ length: 50 }, (_, i) => { const t = lerp(-499, a0, i / 49); return [e * (w - .1), Y(t) + h, t]; }), .05, rose); bents(S, S.b.bents || [], { col: grey, under: 1.5, size: .85 });
   under(S, [-490.5], [-10, 10], 1.7); under(S, [-410], [-10, 0, 10], 1.7); under(S, [-338], [-10, 10], 1.7); under(S, [-262], [-10, 10], 1.7); under(S, [-185], [-10, 10], 1.7);
-  anchorage(S, a0, a1, 19, Y(a0) - .3, { long: 2, wide: 2, col: 0x98938a }); road(S, a0, a1, w); anchorage(S, far, far + 37, 19, Y(far) - .3, { long: 2, wide: 2, col: 0x98938a });
+  anchorage(S, a0, a1, 19, Y(a0) - .3, { long: 2, wide: 2, col: 0x98938a }); road(S, a0, a1, w); anchorage(S, far, far + 37, 19, Y(far + 37) - .4, { long: 2, wide: 2, col: 0x98938a }); crown(S, far, far + 37, w, Y(far + 37) - .4, 0x98938a);
   floor(S, a1, far, w, { every: 6.1, deep: 1.3, wide: .45, col: grey, ribs: [-15, -8, -4.6, -1.6, 1.6, 4.6, 8, 15], rib: .6, edge: .8 }); road(S, a1, far, w);
   for (const e of [-1, 1]) { truss(S, e * X, a1, far, { panel: 6.1, lo: -1.6, hi: 10.4, chord: .85, post: .45, lace: .38, col: grey, cross: true, mid: true }); for (let t = a1 + 6.1; t < far; t += 6.1) { S.rope([[e * X, Y(t) + 5, t], [e * w, Y(t) + .4, t]], .13, grey); S.rope([[e * (w - .1), Y(t), t], [e * (w - .1), Y(t) + 2.3, t]], .05, rose); } for (const h of [.6, 1.4, 2.3]) S.rope(Array.from({ length: 70 }, (_, i) => { const t = lerp(a1, far, i / 69); return [e * (w - .1), Y(t) + h, t]; }), .05, rose); }
   for (let t = a1 + 6.1; t < far; t += 12.2) beam(K.paint(grey, .6, .3), [-X, Y(t) + 10.4, t], [X, Y(t) + 10.4, t], .4, .6);
