@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { U } from './light.js';
 import { raw, val } from './sky.js';
+import { steamPasses } from './steam.js';
 
 const V2 = () => val(new THREE.Vector2()), V3 = () => val(new THREE.Vector3()), V4 = () => val(new THREE.Vector4()), M3 = () => val(new THREE.Matrix3());
 const LIN = 'uniform vec2 nf; float lin(float d) { return 2.0 * nf.x * nf.y / (nf.y + nf.x - (d * 2.0 - 1.0) * (nf.y - nf.x)); }\n';
@@ -119,5 +120,5 @@ export function passes() {
       c = mix(c, vec3(l * 1.1, l * 0.12, l * 0.08), hurt * smoothstep(0.05, 0.42, r));
       c = mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); c += (n(uv) - 0.5) * (0.012 + night * 0.010); o = vec4(c * (1.0 - fade), 1.0);
     }`, { t: val(), b: val(), tM: val(), tE: val(), tD, exposure: val(1), bloom: val(.06), time: val(0), hurt: val(0), fade: val(0), desat: val(0), aspect: val(1), night: val(0), sharp: val(.17), px: V2(), ds: V2(), dof: V3(), nf });
-  return { meter, resolve, depth, ao, aoBlur, air, airBlur, half, down, up, out, shared: { nf, tan, inr, rot, tD } };
+  return { ...steamPasses({ nf, tan, rot, tD }), meter, resolve, depth, ao, aoBlur, air, airBlur, half, down, up, out, shared: { nf, tan, inr, rot, tD } };
 }
