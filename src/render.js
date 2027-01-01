@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { U } from './light.js';
 import { Sky } from './sky.js';
+import { Atmos, lum, slot } from './atmos.js';
 import { passes } from './post.js';
 import { clamp, lerp, smooth, damp, bus } from './core.js';
 
@@ -14,6 +15,9 @@ const KEYS = [
   [18, [4.10, 3.30, 2.45], [.200, .400, .860], [.800, .860, .900], [.860, .970, 1.16], [.400, .360, .310], .70],
   [45, [5.00, 4.55, 3.95], [.170, .390, .920], [.660, .820, 1.00], [.960, 1.10, 1.32], [.500, .470, .420], .64],
 ];
+const tint = new THREE.Color();
+/** How bright the sky is, overhead and at the horizon, for a height of the sun. */
+const skyBright = (el) => { let i = 0; while (i < KEYS.length - 2 && el > KEYS[i + 1][0]) i++; const a = KEYS[i], b = KEYS[i + 1], t = clamp((el - a[0]) / (b[0] - a[0]), 0, 1); return [2, 3].map((k) => Math.exp(lerp(Math.log(lum(...a[k])), Math.log(lum(...b[k])), t))); };
 const mix3 = (a, b, t, o) => o.setRGB(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t));
 
 /** The camera's light meter: [brightness to aim for, how strongly, least, most] by day and by night. */
@@ -128,19 +132,23 @@ export class View {
     const a = KEYS[i], b = KEYS[i + 1], t = clamp((el - a[0]) / (b[0] - a[0]), 0, 1);
     const over = clamp((this.cloud - .55) / .45, 0, 1), dim = 1 - over * .82, K = this.K || (this.K = [0, 1, 2, 3, 4].map(() => new THREE.Color()));
     for (let k = 0; k < 5; k++) mix3(a[k + 1], b[k + 1], t, K[k]);
+    const F = this.atmos || (this.atmos = new Atmos(skyBright)), S = this.sky.u, at = F.layer(el), deep = 1 - smooth(-13, -7.5, el), hs = U.uHorS.value, hf = U.uHorF.value;   // late at night the city's own glow takes over from the sun
+    const flat = Math.hypot(V.x, V.z) || 1; U.uSunAz.value.set(V.x / flat, V.z / flat); S.tS.value = F.tex; S.slot.value = slot(at); S.plain.value = 1 - (1 - over) * (1 - deep);
+    F.at(0, 90, at, tint); K[1].lerp(tint, 1 - deep); F.at(.06, 3, at, hs).lerp(K[2], deep); F.at(.9, 3, at, hf).lerp(K[2], deep); K[2].copy(hf).lerp(hs, .36);
+    { const c = tint.copy(K[1]).lerp(K[2], .22), l = lum(K[3].r, K[3].g, K[3].b) / lum(c.r, c.g, c.b); K[3].lerp(c.multiplyScalar(l), .45 * (1 - deep)); }   // what the sky sheds into the shade has the sky's colour
     const g = (c, f) => { const l = (c.r + c.g + c.b) / 3; c.lerp(new THREE.Color(l, l, l), f); };
-    if (over > 0) { g(K[1], over * .8); g(K[2], over * .75); K[1].multiplyScalar(1 - over * .15).lerp(K[2], over * .6); K[2].multiplyScalar(1 - over * .25); g(K[3], over * .6); K[3].multiplyScalar(1 + over * .15); const cool = over * .5 * (1 - smooth(14, 34, el)); for (const k of [1, 2, 3]) { g(K[k], cool); K[k].r *= 1 - .20 * cool; K[k].b *= 1 + .24 * cool; } }   // a wet dusk is blue, not brown
+    if (over > 0) { g(K[1], over * .94); g(K[2], over * .94); K[1].multiplyScalar(1 - over * .15).lerp(K[2], over * .6); K[2].multiplyScalar(1 - over * .25); g(K[3], over * .6); K[3].multiplyScalar(1 + over * .15); const cool = over * .5 * (1 - smooth(14, 34, el)); for (const k of [1, 2, 3]) { g(K[k], cool); K[k].r *= 1 - .20 * cool; K[k].b *= 1 + .24 * cool; } }   // a wet dusk is blue, not brown
     const edge = day ? smooth(-3, 1.5, el) : smooth(-3, -7, el);
     this.near.color.copy(K[0]); this.near.intensity = dim * edge * 1.12; U.uSunCol.value.copy(K[0]).multiplyScalar(dim * edge);
-    U.uZen.value.copy(K[1]); U.uHor.value.copy(K[2]); const S = this.sky.u; S.sun.value.copy(K[0]).multiplyScalar(dim * edge); S.cover.value = this.cloud;
+    U.uZen.value.copy(K[1]); U.uHor.value.copy(K[2]); hs.lerp(K[2], over); hf.lerp(K[2], over); S.sun.value.copy(K[0]).multiplyScalar(dim * edge); S.cover.value = this.cloud;
     this.hemi.color.copy(K[3]); this.hemi.groundColor.copy(K[4]); this.hemi.intensity = 1.9; U.uSkyA.value.copy(K[3]);
     const night = this.night = smooth(3, -6, el); U.uNight.value = night; S.glow.value = night * (.75 + this.cloud * .6); U.uWet.value = this.wet; U.uHour.value = this.hour % 24;
-    U.uHaze.value.copy(K[2]).multiplyScalar(.86).lerp(K[1], .22); U.uHazeSun.value.copy(K[2]).lerp(K[0], .10 * dim); U.uHazeD.value = lerp(.00026, .0011, Math.max(over * .55, this.wet * .8)) * (1 + night * .5);
+    U.uHaze.value.copy(hf).multiplyScalar(.86).lerp(K[1], .22); U.uHazeSun.value.copy(hs).multiplyScalar(.92).lerp(K[0], .06 * dim * edge); U.uHazeD.value = lerp(.00026, .0011, Math.max(over * .55, this.wet * .8)) * (1 + night * .5);
     this.baseExp = lerp(a[6], b[6], t) * (1 + over * .35); if (this.room) this._indoors(this.room);
   }
   /** A room brings its own light: lamps instead of street lamps, a little glow from the walls, no sun, no haze. */
   enterRoom(R) { this.room = R; this.fresh = this.dry = true; this.farAt.x = 1e9; if (R) { this.scene.add(R.group); this.thick0 = this.thick; this.thick = .00002; this.lamps(R.lamps, R.mid[0], R.mid[1]); } else { this.thick = this.thick0; U.uLamp.value.setRGB(1, .79, .56); } }
-  _indoors(R) { const l = R.lampTint, k = R.soft ?? 1; U.uSunDir.value.set(.18, 1, .12).normalize(); this.near.color.setRGB(...l); this.near.intensity = .30 * k; U.uSunCol.value.setRGB(l[0] * .3, l[1] * .3, l[2] * .3); this.hemi.color.setRGB(.42 * l[0], .42 * l[1], .44 * l[2]); this.hemi.groundColor.setRGB(.26 * l[0], .22 * l[1], .18 * l[2]); this.hemi.intensity = .85 * k; U.uSkyA.value.copy(this.hemi.color); U.uZen.value.setRGB(.10, .10, .11); U.uHor.value.setRGB(.16, .15, .14); U.uNight.value = 1; this.night = .25; U.uWet.value = 0; U.uHazeD.value = 0; U.uLamp.value.setRGB(...l); this.baseExp = R.exp; }
+  _indoors(R) { const l = R.lampTint, k = R.soft ?? 1; U.uSunDir.value.set(.18, 1, .12).normalize(); this.near.color.setRGB(...l); this.near.intensity = .30 * k; U.uSunCol.value.setRGB(l[0] * .3, l[1] * .3, l[2] * .3); this.hemi.color.setRGB(.42 * l[0], .42 * l[1], .44 * l[2]); this.hemi.groundColor.setRGB(.26 * l[0], .22 * l[1], .18 * l[2]); this.hemi.intensity = .85 * k; U.uSkyA.value.copy(this.hemi.color); U.uZen.value.setRGB(.10, .10, .11); U.uHor.value.setRGB(.16, .15, .14); U.uHorS.value.copy(U.uHor.value); U.uHorF.value.copy(U.uHor.value); U.uNight.value = 1; this.night = .25; U.uWet.value = 0; U.uHazeD.value = 0; U.uLamp.value.setRGB(...l); this.baseExp = R.exp; }
 
   _place(l, c, dir) { // follow the player in whole texels so shadow edges never crawl
     const h = l.half, tx = 2 * h / l.shadow.mapSize.x, z = dir, up = Math.abs(z.y) > .99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);

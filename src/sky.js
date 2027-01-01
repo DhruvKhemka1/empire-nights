@@ -3,6 +3,7 @@
 // drift looks continuous while each frame only pays for one slice.
 import * as THREE from 'three';
 import { U } from './light.js';
+import { ATMOS } from './atmos.js';
 
 const TRI = 'out vec2 uv; void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }';
 export const raw = (frag, uniforms) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: TRI, fragmentShader: 'precision highp float; precision highp int; precision highp sampler3D; in vec2 uv; out vec4 o;\n' + frag, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
@@ -21,9 +22,9 @@ export class Sky {
     this.quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), null); this.quad.frustumCulled = false;
     this.s = new THREE.Scene(); this.s.add(this.quad); this.c = new THREE.Camera();
     this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(SIZE, SIZE, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }));
-    const u = this.u = { zen: U.uZen, hor: U.uHor, sun: val(new THREE.Color()), dir: U.uSunDir, cover: val(.4), time: U.uTime, night: U.uNight, glow: val(0), tA: val(), tB: val(), mixAB: val(0), tN: val(noise), disc: val(1) };
+    const u = this.u = { zen: U.uZen, hor: U.uHor, sun: val(new THREE.Color()), dir: U.uSunDir, cover: val(.4), time: U.uTime, night: U.uNight, glow: val(0), tA: val(), tB: val(), mixAB: val(0), tN: val(noise), disc: val(1), horS: U.uHorS, horF: U.uHorF, away: U.uSunAz, tS: val(), slot: val(0), plain: val(1) };
     this.mCloud = raw(`${MAP}
-      uniform sampler3D tV; uniform vec3 zen, hor, sun, dir; uniform float cover, t0, night, glow;
+      uniform sampler3D tV; uniform vec3 zen, horS, horF, sun, dir; uniform vec2 away; uniform float cover, t0, night, glow;
       const float LO = 1150.0, HI = 2950.0, R = 260000.0;
       float hg(float c, float g) { float k = 1.0 + g * g - 2.0 * g * c; return (1.0 - g * g) / (12.566 * k * sqrt(k)); }
       float field(vec2 q) { return texture(tV, vec3(q / 17000.0, 0.37)).r * 0.7 + texture(tV, vec3(q / 6100.0, 0.71)).r * 0.3; }
@@ -38,7 +39,7 @@ export class Sky {
       float shell(vec3 v, float h) { float b = R * v.y; return -b + sqrt(b * b + 2.0 * R * h + h * h); }
       void main() {
         if (length(uv - 0.5) > 0.499) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
-        vec3 v = toDir(uv); v.y = max(v.y, 0.012); float a = shell(v, LO), b = min(shell(v, HI), a + 14000.0); const int N = 52; float st = (b - a) / float(N), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), top = min((b - a) / max(shell(v, HI) - a, 1.0), 1.0);
+        vec3 v = toDir(uv); v.y = max(v.y, 0.012); float side = dot(normalize(v.xz + 1e-6), away) * 0.5 + 0.5; vec3 hor = mix(horF, horS, side * side * side); float a = shell(v, LO), b = min(shell(v, HI), a + 14000.0); const int N = 52; float st = (b - a) / float(N), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), top = min((b - a) / max(shell(v, HI) - a, 1.0), 1.0);
         float T = 1.0, c = dot(v, dir), ph = mix(hg(c, 0.74), hg(c, -0.16), 0.5) * 2.7 + 0.11; vec3 L = vec3(0.0); vec3 up = mix(hor, zen, 0.50) * 1.0 + vec3(1.0, 0.70, 0.48) * glow * 0.040, lo = mix(hor, zen, 0.35) * 0.50 + vec3(1.0, 0.68, 0.45) * glow * 0.075;
         for (int i = 0; i < N; i++) {
           float f = (float(i) + n) / float(N); vec3 p = v * (a + f * (b - a)); p.y = LO + (HI - LO) * f * top; float d = dens(p, true); if (d < 0.004) continue;
@@ -52,16 +53,17 @@ export class Sky {
         }
         float far = smoothstep(0.015, 0.13, v.y); T = mix(1.0, T, far); L *= far; float hz = exp(-a * 0.000021); L = mix(hor * (1.0 - T), L, hz);
         o = vec4(sqrt(L / 12.0) + (n - 0.5) / 255.0, T + (n - 0.5) / 255.0);
-      }`, { tV: val(), zen: val(new THREE.Color()), hor: val(new THREE.Color()), sun: val(new THREE.Color()), dir: val(new THREE.Vector3(0, 1, 0)), cover: val(.4), t0: val(0), night: val(0), glow: val(0) });
+      }`, { tV: val(), zen: val(new THREE.Color()), horS: val(new THREE.Color()), horF: val(new THREE.Color()), away: val(new THREE.Vector2(1, 0)), sun: val(new THREE.Color()), dir: val(new THREE.Vector3(0, 1, 0)), cover: val(.4), t0: val(0), night: val(0), glow: val(0) });
     const m = new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
-      fragmentShader: `varying vec3 d; uniform vec3 zen, hor, sun, dir; uniform float cover, time, night, mixAB, glow, disc; uniform sampler2D tA, tB, tN; ${MAP}
+      fragmentShader: `varying vec3 d; uniform vec3 zen, hor, sun, dir; uniform float cover, time, night, mixAB, glow, disc; uniform sampler2D tA, tB, tN; uniform highp sampler3D tS; uniform vec2 away; uniform float slot, plain; ${MAP}
+        ${ATMOS}
         float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         vec4 soft(sampler2D t, vec2 p) { const vec2 e = vec2(0.80, 0.35) / ${SIZE}.0; return (texture2D(t, p + e) + texture2D(t, p - e) + texture2D(t, p + vec2(-e.y, e.x)) + texture2D(t, p + vec2(e.y, -e.x))) * 0.25; }   // evens out the grain of the ray steps
         void main() {
           vec3 v = normalize(d); float y = max(v.y, 0.0), s = max(dot(v, dir), 0.0), vis = smoothstep(-0.08, 0.02, dir.y) * (1.0 - night);
-          vec3 c = mix(zen, hor, pow(1.0 - y, 3.2)); c += vec3(1.0, 0.67, 0.42) * glow * 0.028 * exp(-y * 5.0);
-          c += sun * vis * (pow(s, 5.0) * 0.035 * (1.0 - y) + pow(s, 48.0) * 0.09 + disc * (pow(s, 900.0) * 0.9 + smoothstep(0.99985, 0.99995, s) * 60.0));
+          vec3 c = mix(zen, hor, pow(1.0 - y, 3.2)); if (plain < 0.999) c = mix(clearSky(tS, v, away, slot), c, plain); c += vec3(1.0, 0.67, 0.42) * glow * 0.028 * exp(-y * 5.0);
+          c += sun * vis * (pow(s, 5.0) * mix(0.012, 0.035, plain) * (1.0 - y) + pow(s, 48.0) * 0.09 + disc * (pow(s, 900.0) * 0.9 + smoothstep(0.99985, 0.99995, s) * 60.0));
           if (night > 0.05 && y > 0.02) { vec2 q = v.xz / (v.y + 0.35) * 190.0, i = floor(q), f = fract(q) - 0.5; c += vec3(0.8, 0.88, 1.0) * step(0.9965, h2(i)) * smoothstep(0.32, 0.0, length(f)) * night * 0.35 * smoothstep(0.05, 0.4, y);
             float mo = dot(v, dir); c += vec3(0.9, 0.93, 1.0) * night * (smoothstep(0.99990, 0.99994, mo) * 1.6 + pow(max(mo, 0.0), 700.0) * 0.05); }
           if (y > 0.004) {
@@ -86,7 +88,7 @@ export class Sky {
     this.quad.material = m; for (let i = 0; i < n; i++) { m.uniforms.z.value = (i + .5) / n; this.r.setRenderTarget(t, i); this.r.render(this.s, this.c); } m.dispose(); this.mCloud.uniforms.tV.value = x;
   }
 
-  _begin() { const c = this.mCloud.uniforms, u = this.u; c.zen.value.copy(u.zen.value); c.hor.value.copy(u.hor.value); c.sun.value.copy(u.sun.value).multiplyScalar(1 - u.night.value * .7); c.dir.value.copy(u.dir.value); c.cover.value = u.cover.value; c.t0.value = u.time.value % 40000; c.night.value = u.night.value; c.glow.value = u.glow.value; }
+  _begin() { const c = this.mCloud.uniforms, u = this.u; c.zen.value.copy(u.zen.value); c.horS.value.copy(u.horS.value); c.horF.value.copy(u.horF.value); c.away.value.copy(u.away.value); c.sun.value.copy(u.sun.value).multiplyScalar(1 - u.night.value * .7); c.dir.value.copy(u.dir.value); c.cover.value = u.cover.value; c.t0.value = u.time.value % 40000; c.night.value = u.night.value; c.glow.value = u.glow.value; }
   _slice(i) { const t = this.maps[2], h = SIZE / SLICES; t.scissorTest = true; t.scissor.set(0, Math.floor(i * h), SIZE, Math.ceil(h) + 1); this.quad.material = this.mCloud; this.r.setRenderTarget(t); this.r.render(this.s, this.c); }
   _turn() { const [a, b, c] = this.maps; this.maps = [b, c, a]; this.u.tA.value = this.maps[0].texture; this.u.tB.value = this.maps[1].texture; this.at = 0; this._begin(); }
 

@@ -15,7 +15,8 @@ export const U = {
  
   tShN: { value: null }, tShF: { value: null }, uShN: { value: new THREE.Matrix4() }, uShF: { value: new THREE.Matrix4() }, uShT: { value: new THREE.Vector4(1 / 2048, 1 / 2048, 2.4, 1.6) },
   uLamp: { value: new THREE.Color(1.0, 0.79, 0.56) }, uShop: { value: new THREE.Color(1.0, 0.86, 0.72) }, uSkyA: { value: new THREE.Color(1, 1, 1) },
-  uZen: { value: new THREE.Color(.2, .4, .9) }, uHor: { value: new THREE.Color(.7, .8, 1) }, uFrame: { value: 0 }, uBias: { value: 0 },
+  uZen: { value: new THREE.Color(.2, .4, .9) }, uHor: { value: new THREE.Color(.7, .8, 1) }, uHorS: { value: new THREE.Color(.7, .8, 1) }, uHorF: { value: new THREE.Color(.7, .8, 1) }, uSunAz: { value: new THREE.Vector2(1, 0) },   // the horizon all round, by the sun and opposite it; the level direction to the sun
+  uFrame: { value: 0 }, uBias: { value: 0 },
   tCube: { value: null }, tAO: { value: null }, tLD: { value: null }, tCol: { value: null }, uPVP: { value: new THREE.Matrix4() }, tMove: { value: null }, uCamWas: { value: new THREE.Vector3() }, uScr: { value: new THREE.Vector4(1, 1, 0, 0) },
   uGlow: { value: 0 }, tLamp: { value: null }, uLG: { value: new THREE.Vector4(0, 0, 0, 1) },
 };
@@ -36,7 +37,7 @@ const F_PARS = `
 varying vec3 vWPos;
 float in_ = 0.0;   // inside something: a car seen in a mirror has no shading of its own
 uniform float uTime, uNight, uWet, uHazeD, uGlow;
-uniform vec3 uSunDir, uSunCol, uHaze, uHazeSun, uLamp, uShop, uSkyA, uZen, uHor;
+uniform vec3 uSunDir, uSunCol, uHaze, uHazeSun, uLamp, uShop, uSkyA, uZen, uHor, uHorS, uHorF; uniform vec2 uSunAz;
 uniform float uFrame, uBias; uniform highp samplerCube tCube; uniform mediump sampler2D tAO, tCol; uniform highp sampler2D tLD, tLamp; uniform mat4 uPVP; uniform vec4 uScr, uLG; uniform highp sampler2D tMove; uniform vec3 uCamWas;
 float oid_ = 0.0;                     // which moving thing this pixel belongs to; 0 is the city itself
 #undef texture2D
@@ -76,7 +77,8 @@ float occl_() {
   vec2 u = s.xy * uScr.xy; float tol = 0.30 + s.z * 0.03; vec4 a = textureLod(tAO, u, 0.0); if (abs(a.g - s.z) < tol * 0.3) return a.r;
   a = texelFetch(tAO, ivec2(u * vec2(textureSize(tAO, 0))), 0); return s.z > a.g + tol ? a.b : abs(a.g - s.z) < tol ? a.r : 1.0;      // on an outline: one texel by itself, or the shade that lies behind it
 }
-vec3 skyAt_(vec3 r) { float y = max(r.y, 0.0), s = max(dot(r, uSunDir), 0.0); vec3 c = mix(uZen, uHor, pow(1.0 - y, 3.2)); return (c + uSunCol * (pow(s, 5.0) * 0.035 + pow(s, 48.0) * 0.09)) * (r.y < 0.0 ? 0.35 : 1.0); }
+float side_(vec3 r) { float s = dot(r.xz, uSunAz) / max(length(r.xz), 1e-3) * 0.5 + 0.5; return s * s * s; }   // 1 toward the sun, 0 away from it
+vec3 skyAt_(vec3 r) { float y = max(r.y, 0.0), s = max(dot(r, uSunDir), 0.0); vec3 c = mix(uZen, mix(uHorF, uHorS, side_(r)), pow(1.0 - y, 3.2)); return (c + uSunCol * (pow(s, 5.0) * 0.035 + pow(s, 48.0) * 0.09)) * (r.y < 0.0 ? 0.35 : 1.0); }
 /** What a surface sees along r: the captured street, giving way to open sky for windows high above it. */
 vec3 env_(vec3 r, float rough, float up) {
   vec3 c = textureLod(tCube, r, 0.6 + clamp(6.6 * pow(rough, 0.62), 0.0, 6.0)).rgb; return up > 0.01 ? mix(c, mix(skyAt_(r), uHor * 0.75, rough * 0.4), up * up * smoothstep(-0.25, 0.05, r.y)) : c;
@@ -124,7 +126,7 @@ vec3 haze(vec3 col) {
   float t = abs(fy) > 1e-3 ? k * (1.0 - exp(-d * fy * 0.0022)) / (fy * 0.0022) : k * d;
   float f = 1.0 - exp(-max(t, 0.0));
   float sd = pow(clamp(dot(v, uSunDir) * 0.5 + 0.5, 0.0, 1.0), 6.0);
-  col = mix(col, mix(uHaze, uHazeSun, sd), f);
+  col = mix(col, mix(uHaze, uHazeSun, max(sd, side_(v))), f);
   return (floatBitsToUint(col.r + col.g + col.b) & 0x7f800000u) == 0x7f800000u ? vec3(0.0) : clamp(col, 0.0, 900.0);      // one broken pixel would spread to every reflection and stay there
 }
 `;
