@@ -19,7 +19,7 @@ const num = (v, a, b, d = 0) => { v = +v; return v >= a && v <= b ? v : d; }, r2
 const X = (v) => num(v, -30000, 30000), Y = (v) => num(v, -60, 3000), V = (v, m = 150) => (Number.isFinite(+v) ? clamp(+v, -m, m) : 0);
 /** Names are shown to other people: short, one line, no odd characters. */
 export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16);
-const own = (p) => p.kind === 'crowd' || p.kind === 'vendor' || p.kind === 'cop' || p.kind === 'cast' && !p.god && !p.onTalk && !p.who;   // shopkeepers and friends of the family are the same for everybody anyway
+const own = (p) => p.kind === 'crowd' || p.kind === 'vendor' || p.kind === 'cop' || p.kind === 'cast' && !p.god && !p.onTalk && !p.who && !p.rider;   // shopkeepers and friends of the family are the same for everybody anyway
 
 export class Multi {
   constructor(name, look) {

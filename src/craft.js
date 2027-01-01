@@ -2,13 +2,14 @@
 // are drawn, where they wait for somebody to take them, the parachute, and the police helicopter.
 import * as THREE from 'three';
 import { G, key, hit, mouse } from './g.js';
-import { bus, clamp, damp, wrap, rand, pick, chance, hash, TAU, smooth } from './core.js';
+import { bus, clamp, damp, lerp, wrap, rand, pick, chance, hash, TAU, smooth } from './core.js';
 import { Car, SPEC } from './vehicles.js';
 import { PAINT } from './carview.js';
 import { Kit, Pool, kitMaterial } from './build.js';
 import { crafts, rider } from './craftmodels.js';
 import { WORLD } from './city.js';
 import { MOORINGS } from './moorings.js';
+import { sitIn, rise } from './boarding.js';
 import { Pack, bail, falling, plunge } from './skydive.js';
 
 Object.assign(SPEC, { // as for cars; for aircraft v is top airspeed and s the slowest one that still flies
@@ -83,10 +84,37 @@ export class Craft extends Car {
     this.slip = 0; this.acc = 0; this.sink = 0; this.py = 0; this.steer = damp(this.steer, I.s * .5, 6, dt); this.spin += v * dt; if (Math.abs(v) > 3 && this.d < 140) { this.foam = (this.foam || 0) + dt * Math.min(70, 14 + v * 2.2); while (this.foam > 1) { this.foam--; const q = chance(.5) ? 1 : -1, [x, z] = this.point(q * this.hw * rand(.4, 1), -this.hl + rand(0, this.hl)); G.fx.put('splash', x, .18, z, this.vz / (Math.abs(v) + .1) * q * v * .14 + this.vx * .25, rand(.8, 1.4) + v * .06, -this.vx / (Math.abs(v) + .1) * q * v * .14 + this.vz * .25, 1.1 + v * .07); } }
   }
 
+  /** Two wheels. A bike turns by leaning: the bars ask for a turn, and the lean it needs (never more than the tyres hold) builds up and comes off smoothly. */
   _bike(dt) {
-    super.step(dt); const v = this.fwd, up = this.speed < .6 && !this.driver && !this.dead, L = this.dead || this.fell ? 1.32 : up ? .16 : clamp(Math.atan(v * this.yr / 9.81) * -.92, -.78, .78); this.lean = damp(this.lean, L, this.fell ? 7 : 6, dt); this.fork = damp(this.fork, clamp(this.steer, -.5, .5), 9, dt); if (this.driver && this.speed > .5) this.fell = false; if (this.V.pedal && (this.in.t > .1 || this.mode === 'rail')) this.pedal += dt * clamp(v * 1.1, 2, 9);
+    const S = this.S, I = this.in, V = this.V, C = this.F.city, mine = this.F.player?.car === this; if ((this.wing || this.F.wings && mine) && this._fly(dt)) { this.lean = damp(this.lean, 0, 5, dt); this.fork = damp(this.fork, 0, 5, dt); this.pv = 0; return; }
+    if (this.dead || this.fell) { I.t = I.b = I.s = 0; I.hb = true; } const sf = C.surface(this.x, this.z, this.y), wet = this.F.wet || 0, mu = S.g * (sf === 3 ? .74 : sf === 0 ? .15 : 1) * (1 - wet * .14) * (this.flat ? .9 : 1), wear = this.hp / S.hp, eng = this.burn > 0 ? .25 : wear < .3 ? .45 + wear * 1.6 : 1, dash = mine && V.pedal && I.t > 0 && free() && (key.has('ShiftLeft') || key.has('ShiftRight')), top = S.v * (dash ? 1.4 : 1), pull = S.a * (dash ? 1.7 : 1), n = 2, h = dt / n, vf0 = this.fwd;
+    for (let q = 0; q < n; q++) {
+      const sn = Math.sin(this.h), cs = Math.cos(this.h); let vf = this.vx * sn + this.vz * cs, vl = this.vx * cs - this.vz * sn; const sp = Math.abs(vf), skid = I.hb && sp > 3.5 && !this.fell; let a = 0;
+      if (I.t > 0) a += vf < -.3 ? S.b * I.t : pull * eng * I.t * (1.25 - .25 * Math.min(1, sp / 12)) * Math.max(0, 1 - Math.pow(Math.max(0, vf) / top, 2.2)); if (I.b > 0) a += vf > .3 ? -S.b * Math.min(1, mu) * I.b : -2.4 * I.b * Math.max(0, 1 + vf / 2.4);
+      a -= Math.sign(vf) * Math.min(sp / h, .18 + (I.t ? 0 : V.pedal ? .25 : .9) + (I.hb ? (this.fell ? 7 : 4.6) * mu : 0) + (sf === 3 ? .8 : 0)) + vf * .005;
+      const geo = sp * Math.tan(S.k) / V.wb, hold = (V.pedal ? .62 : 1.06) * mu * 9.81 * (1 - .24 * smooth(20, 48, sp)) / Math.max(sp, 1), most = geo * hold / Math.pow(geo ** 4 + hold ** 4 + 1e-9, .25), want = (I.s + (this.dn ? (this.dn[1] - this.dn[0]) * .05 : 0)) * most * (Math.sign(vf) || 1) * (skid ? 1.5 : 1);
+      this.yr = clamp(this.yr, -4.5, 4.5); this.yr += (want - this.yr) * (1 - Math.exp(-(Math.abs(want) < Math.abs(this.yr) || want * this.yr < 0 ? 11 : V.pedal ? 7 : lerp(10, 6.5, smooth(4, 28, sp))) * h));
+      const u = vl; vl -= vf * this.yr * h; vf += (a + u * this.yr) * h; vl *= Math.exp(-(skid ? 2.3 : 17) * h); if (I.b > 0 && !I.t && vf0 > 0 && vf < 0 && vf > -.6) vf = 0;
+      this.h += this.yr * h; const s2 = Math.sin(this.h), c2 = Math.cos(this.h); this.vx = vf * s2 + vl * c2; this.vz = vf * c2 - vl * s2; this.x += this.vx * h; this.z += this.vz * h; this.slip = skid ? Math.abs(vl) + 1.5 : Math.abs(vl) * .5; this.spin += (skid ? 0 : vf) * h / V.r;
+    }
+    const v = this.fwd, sp = Math.abs(v); this.acc = (v - vf0) / dt; if (sf === 0 && C.terrain(this.x, this.z, this.y) < 90 && !C.tiles.has(-1)) this.sink = (this.sink || 0) + dt; else this.sink = 0; if (this.sink > .1) { this.vx *= 1 - 1.4 * dt; this.vz *= 1 - 1.4 * dt; }
+    this.steer = damp(this.steer, sp < 3.5 ? I.s * S.k * .85 : clamp(Math.atan(V.wb * this.yr / sp) * 1.5, -.5, .5), 11, dt); this.fork = this.steer; this.settle(dt);
+    const idle = sp < .7, L = this.dead || this.fell ? 1.32 : idle ? (this.driver ? -.06 : -.16) : this._tilt(v * this.yr); this.lean = damp(this.lean, L, this.fell ? 7 : idle ? 6 : 13, dt);
+    this.pv = damp(this.pv || 0, V.pedal ? 0 : clamp(this.acc * (this.type === 'moto' ? .020 : .006), -.07, sp > 1 ? .17 : 0) * (sp > 1 ? 1 : 0), 7, dt);
   }
-  matrix() { if (this.kind !== 'bike') return super.matrix(); if (this.mode === 'rail') { const w = clamp((this.h - (this.h0 ?? this.h)) * 60, -2, 2); this.h0 = this.h; this.lean += (clamp(Math.atan((this.v || 0) * w / 9.81) * -.9, -.5, .5) - this.lean) * .06; this.fork = this.steer; } const r = this.roll; this.roll = r + this.lean; const m = super.matrix(); this.roll = r; return m; }
+  /** How far over for this much sideways pull: true to life at first, easing off at what looks right for the machine. */
+  _tilt(a) { const m = this.V.pedal ? .46 : this.type === 'scooter' ? .58 : .80; return -m * Math.tanh(Math.atan(a / 9.81) / m); }
+  /** Ride height and slope for two wheels in line: a kerb under one side does not tip it over. */
+  settle(dt) {
+    if (this.kind !== 'bike') return super.settle(dt); const C = this.F.city, b = this.V.wb / 2, s = Math.sin(this.h), c = Math.cos(this.h), W = this.wing, at = (l) => { const x = this.x + s * l, z = this.z + c * l; return W ? Math.max(C.deck(x, z, this.y + 1), W.high > 2 ? this.y - 1 : -9) : C.ground(x, z, this.y + .4); }, f = at(b), r = at(-b), y = this.sink > .1 ? this.y - dt * .9 : W?.high > 2 ? Math.max(f, r) : (f + r) / 2, pi = Math.atan2(f - r, b * 2);
+    if (Math.abs(this.y - y) > 2.5) { this.y = y; this.py = 0; this.pitch = pi; } else { this.py += ((y - this.y) * 120 - this.py * 19) * dt; this.y += this.py * dt; this.pitch = damp(this.pitch, pi, 12, dt); } this.roll = damp(this.roll, 0, 12, dt); this.susp.fill(0);
+  }
+  /** Once a frame: the lean of a bike on its rails, and the pedals. */
+  _tick() {
+    const t = this.F.time; if (this.tt === t) return; const dt = clamp(t - (this.tt ?? t), 0, .1), v = this.mode === 'rail' ? this.v || 0 : this.fwd; this.tt = t; if (this.mode === 'rail') { const w = dt > 0 ? clamp(wrap(this.h - (this.h0 ?? this.h)) / dt, -2, 2) : 0; this.h0 = this.h; if (dt > 0) this.lean = damp(this.lean, v < .5 ? -.05 : this._tilt(v * w), 5, dt); this.fork = this.steer; }
+    if (this.V.pedal && (this.mode === 'rail' || this.ghost ? v > .8 : this.in.t > .1)) this.pedal += dt * clamp(v * 1.15, 2.5, 10.5);
+  }
+  matrix() { if (this.kind !== 'bike') return super.matrix(); this._tick(); const r = this.roll, p = this.pitch, y = this.y, q = this.pv || 0; this.roll = r + this.lean; this.pitch = p + q; this.y = y + Math.abs(Math.sin(q)) * this.V.wb / 2; const m = super.matrix(); this.roll = r; this.pitch = p; this.y = y; return m; }
 }
 
 // ---------------------------------------------------------------- drawing
@@ -101,8 +129,8 @@ export class CraftView {
   constructor(root) { this.types = crafts(); this.p = {}; this.parts = {}; const m = moving(); for (const k in this.types) { const t = this.types[k]; t.craft = t.kind; t.r = t.r || .32; t.off = 0; this.p[k] = new Bodies(root, t.K.geometry(), m, CAPS[k]); this.parts[k] = t.parts.map((q) => new Bodies(root, q.K.geometry(), m, CAPS[k], q.kind !== 'rotor' && q.kind !== 'prop')); t.K = null; for (const q of t.parts) q.K = null; } this.rider = new Bodies(root, rider().geometry(), m, 40); }
   draw(c, m, id = 0) {
     const t = this.types[c.type], col = c.dead ? DARK : c.tint; this.p[c.type].put(m, col, id); A_.fromArray(m); const spin = c.spin || 0;
-    t.parts.forEach((q, i) => { let a = q.ax === 0 ? [spin, 0, 0] : q.ax === 1 ? [0, spin, 0] : [0, 0, spin]; if (q.kind === 'fork') a = [-.42, 0, 0]; E_.set(a[0], a[1], a[2]); if (q.kind === 'fork') { B_.makeRotationX(-.0).multiply(C_.makeRotationY(c.fork || 0)); } else B_.makeRotationFromEuler(E_); if (q.kind === 'front') B_.premultiply(C_.makeRotationY(c.fork || 0)); B_.setPosition(q.at[0], q.at[1], q.at[2]); C_.multiplyMatrices(A_, B_); this.parts[c.type][i].put(C_.elements, col, id); });
-    const S = t.saddle; if (S && c.driver && !c.dead || c.driver && t.hip) { const H = S ? S.hip : t.hip; B_.makeRotationX(S ? S.lean * .6 : 0); B_.setPosition(H[0], H[1] + (S ? Math.sin((c.pedal || 0) * 2) * (t.pedal ? .012 : 0) : 0), H[2]); C_.multiplyMatrices(A_, B_); this.rider.put(C_.elements, c.driver, id); }
+    t.parts.forEach((q, i) => { let a = q.ax === 0 ? [spin, 0, 0] : q.ax === 1 ? [0, spin, 0] : [0, 0, spin]; if (q.kind === 'fork') a = [-.42, 0, 0]; if (q.kind === 'crank') a = [c.pedal || 0, 0, 0]; E_.set(a[0], a[1], a[2]); if (q.kind === 'fork') { B_.makeRotationX(-.0).multiply(C_.makeRotationY(c.fork || 0)); } else B_.makeRotationFromEuler(E_); if (q.kind === 'front') B_.premultiply(C_.makeRotationY(c.fork || 0)); B_.setPosition(q.at[0], q.at[1], q.at[2]); C_.multiplyMatrices(A_, B_); this.parts[c.type][i].put(C_.elements, col, id); });
+    const S = t.saddle; if (!c.real && (S && c.driver && !c.dead || c.driver && t.hip)) { const H = S ? S.hip : t.hip; B_.makeRotationX(S ? S.lean * .6 : 0); B_.setPosition(H[0], H[1] + (S ? Math.sin((c.pedal || 0) * 2) * (t.pedal ? .012 : 0) : 0), H[2]); C_.multiplyMatrices(A_, B_); this.rider.put(C_.elements, c.driver, id); }
   }
   end() { for (const k in this.p) { this.p[k].end(); for (const q of this.parts[k]) q.end(); } this.rider.end(); }
 }
@@ -117,12 +145,19 @@ export class Sky {
     k.paint(0xd8d6d0, .8); for (let i = 0; i < 9; i += 2) for (const z of [.9, -.7]) { const a = (i - 4) * .155; k.bar(Math.sin(a) * 6.1, 5.9 + (Math.cos(a) - 1) * 6.2, z, i < 4 ? -.2 : i > 4 ? .2 : 0, 1.7, 0, .008, 4); } this.canopy = new Pool(root, k.geometry(), kitMaterial({ two: true }), 10, { shadow: true }); this.pack = new Pack(root);
     const g = new THREE.ConeGeometry(1, 1, 28, 1, true); g.translate(0, -.5, 0); this.beam = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: .011, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.beam.visible = false; this.beam.frustumCulled = false; root.add(this.beam); this.spot = new THREE.SpotLight(0xdfe9ff, 0, 160, .13, .6, 1); root.add(this.spot, this.spot.target);
     for (const [name, kind, x, z, h, wx, wz, L] of MOORINGS) this.sites.push({ name, kind, x, z, h, wx, wz, L: kind === 'heli' ? [['heli', 0, 0]] : L.map((t, i) => (kind === 'plane' ? [t, 0, i * 14] : [t, i % 2 * .8, i * 3.3])) });
-    bus.on('crash', (e) => { for (const c of [e.a, e.b]) if (c?.V.craft === 'bike' && e.v > 7) this.toss(c, e.v); });
-    bus.on('sat', (c) => { const K = c.V.craft; if (!K || this.told === c.type) return; this.told = c.type; G.ui.toast({ heli: 'Hold Shift to climb, C to come down. W and S tilt, A and D turn, Space to hover', plane: 'Hold W to roll, then Shift to pull up. C noses down, A and D bank, S slows', boat: 'W and S for the throttle, A and D to steer. F by the shore to get off', bike: 'Keep it upright. A hard crash throws you off' }[K]); });
+    bus.on('crash', (e) => { for (const c of [e.a, e.b]) if (c?.V.craft === 'bike' && e.v > 8.5) this.toss(c, e.v); });
+    bus.on('sat', (c) => { const K = c.V.craft; if (!K || this.told === c.type) return; this.told = c.type; G.ui.toast({ heli: 'Hold Shift to climb, C to come down. W and S tilt, A and D turn, Space to hover', plane: 'Hold W to roll, then Shift to pull up. C noses down, A and D bank, S slows', boat: 'W and S for the throttle, A and D to steer. F by the shore to get off', bike: c.V.pedal ? 'W to pedal, hold Shift to pedal hard. Space skids the back wheel' : 'A and D lean into the turn. Space skids the back wheel round. A hard crash throws you off' }[K]); });
   }
   add(type, x, z, h, o = {}) { const c = G.fleet.add(new Craft(G.fleet, type, x, z, h, o.tint)); c.keep = o.keep ?? true; c.stay = true; c.in.hb = true; return c; }
+  /** Close by, whoever rides past is a real person; further off the simple figure in CraftView will do. */
+  _riders() {
+    const L = []; for (const c of G.fleet.cars) { if (c.V.craft !== 'bike') continue; const q = c.real; if (q?.rider) { if (!c.driver || c.d > 62) G.people.remove(q); else L.push(c); } else if (!q && c.driver && !c.dead && !c.gone && !c.pilot && c.d < 48 && c !== G.player.car) L.push(c); }
+    L.sort((a, b) => a.d - b.d).slice(0, 8).forEach((c) => { if (c.real) return; const w = G.people._pick(c.x, c.z), q = w && G.people.add(w.name, { x: c.x, z: c.z, h: c.h, kind: 'cast' }); if (!q) return; q.rider = true; q.brain = (o) => o.stop(); sitIn(q, c, 0); });
+  }
+  /** The person riding c, if there is a real one, becomes a passer-by again. */
+  off(c) { const q = c.real; if (!q?.rider) return null; rise(q); q.rider = false; q.brain = null; q.kind = 'crowd'; q.state = 'walk'; q.q = []; return q; }
   /** Somebody comes off a bike. */
-  toss(c, v) { const P = G.player; if (c.dead || P.car === c && (P.p.god || G.fleet.tank)) return; c.fell = true; const vx = c.vx, vz = c.vz; if (P.car === c) { P.leave(true); P.p.y = c.y + .5; G.people.knock(P.p, vx * .7 || rand(-1, 1), vz * .7, 3 + v * .55, .5); P.p.hp -= Math.max(0, v - 6) * 2.4; if (P.p.hp <= 0) G.people.hurt(P.p, 1, null, vx, vz, 3); return; } if (!c.driver || c.d > 90) { c.setDriver(false); return; } const w = G.people._pick(c.x, c.z), q = w && G.people.add(w.name, { x: c.x, z: c.z, h: c.h }); c.setDriver(false); if (q) { q.y = c.y + .5; G.people.knock(q, vx * .7, vz * .7, 3 + v * .5, .5); } }
+  toss(c, v) { const P = G.player; if (c.dead || P.car === c && (P.p.god || G.fleet.tank)) return; c.fell = true; const vx = c.vx, vz = c.vz; if (P.car === c) { P.leave(true); P.p.y = c.y + .5; G.people.knock(P.p, vx * .7 || rand(-1, 1), vz * .7, 3 + v * .55, .5); P.p.hp -= Math.max(0, v - 6) * 2.4; if (P.p.hp <= 0) G.people.hurt(P.p, 1, null, vx, vz, 3); return; } if (!c.driver || c.d > 90) { c.setDriver(false); return; } const R = this.off(c), w = R || G.people._pick(c.x, c.z), q = R || w && G.people.add(w.name, { x: c.x, z: c.z, h: c.h }); c.setDriver(false); if (q) { q.y = c.y + .5; G.people.knock(q, vx * .7, vz * .7, 3 + v * .5, .5); } }
 
   // ------------------------------------------------------------ the parachute
   get falling() { return !!this.jump_; }
@@ -144,7 +179,7 @@ export class Sky {
 
   // ------------------------------------------------------------ frame
   update(dt) {
-    if (this.jump_) falling(this, dt); this._copter(dt); if ((this.t -= dt) > 0) return; this.t = .5; const P = G.player;
+    if (this.jump_) falling(this, dt); this._copter(dt); if ((this.t -= dt) > 0) return; this.t = .5; this._riders(); const P = G.player;
     for (const S of this.sites) { const d = Math.hypot(S.x - P.x, S.z - P.z); if (d < 240 && !S.on && G.city.ready(S.x, S.z)) { S.on = []; S.L.forEach(([t, a, b], i) => { const s = Math.sin(S.h), c = Math.cos(S.h), x = S.x + s * a + c * b, z = S.z + c * a - s * b; if (!G.city.ready(x, z)) return; if (S.taken?.has(i) || G.fleet.cars.some((o) => Math.hypot(o.x - x, o.z - z) < 4)) return; const q = this.add(t, x, z, S.h); q.site = i; if (S.kind === 'boat') q.lockedFor = null; S.on.push(q); }); } else if (d > 330 && S.on) { for (const q of S.on) if (!q.drove && !q.gone) G.fleet.remove(q); else if (q.drove) q.keep = false; S.on = null; } }
   }
   draw() { const F = this.canopy, J = this.jump_; F.begin(); if (J?.open) { const p = G.player.p, o = J.open; F.add(p.x, p.y + .05, p.z, p.h, .25 + .75 * o, .5 + .5 * o, .25 + .75 * o, .55, .04, .05); } G.multi?.canopies(F); F.end(); this.pack.draw(); }

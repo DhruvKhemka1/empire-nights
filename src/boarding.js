@@ -23,7 +23,7 @@ const AXLE = [0, .408, -.913], ROLL = .80, CR = Math.cos(ROLL), SR = Math.sin(RO
 function rim(p, c, a, w) { const W = c.V.seats.wheel, ca = Math.cos(a), sa = Math.sin(a), r = [ca, .913 * sa, .408 * sa], f = r.map((v, i) => v * SR - AXLE[i] * CR), n = r.map((v, i) => -v * CR - AXLE[i] * SR), t = toBody(p, c, ...r.map((v, i) => W[i] + v * W[3] - (f[i] * .088 + n[i] * .024) * p.scale), w); t.hold = [...toward(p, c, f), ...toward(p, c, n), w]; return t; }
 
 /** Put somebody straight into a seat. */
-export function sitIn(p, c, k = 0) { k = seatFor(c, k); if (!c.V.seats) { p.hide = true; return; } if (p.seat) rise(p); settle(p); p.seat = { c, k, mode: 'sit', u: 1, t: 0 }; p.hide = false; if (!k) c.real = p; p.pose = 'seat'; p.bd = null; seated(p, 0); }
+export function sitIn(p, c, k = 0) { k = seatFor(c, k); if (!c.V.seats && !(c.V.sit && k < (c.V.sit.one ? 1 : 2))) { if (p.seat) rise(p); p.hide = true; return; } if (!k) c.fell = false; if (p.seat) rise(p); settle(p); p.seat = { c, k, mode: 'sit', u: 1, t: 0 }; p.hide = false; if (!k) c.real = p; p.pose = 'seat'; p.bd = null; seated(p, 0); }
 /** Let go of the seat, wherever that leaves them. */
 export function rise(p) { const s = p.seat; if (!s) return; p.bend = p.twist = 0; if (s.c.real === p) s.c.real = null; p.seat = null; p.hips = p.toeL = p.toeR = p.tuck = null; p.reachL = p.reachR = p.holdL = p.holdR = null; p.grip = 0; p.pose = null; p.footT = undefined; p.bd = null; if (p.b && p.fade < .5) { p.a = p.b; p.at = p.bt; } p.b = null; p.fade = 1; p.fh = p.h; p.ph = undefined; p.pvx = p.pvz = undefined; if (p.look === s.look) p.look = null; }
 function settle(p) { p.stop(); p.vx = p.vz = p.speed = 0; p.strafe = undefined; p.lnP = p.lnR = p.leanX = p.leanZ = p.svx = p.svz = p.lead = p.sink = 0; p.dip = 0; }
@@ -50,7 +50,7 @@ export function board(p, c, k, dt, v = 2.2, o = {}) {
 function start(p, c, k, mode, o) {
   const Q = c.V.seats, s = side(k), dx = p.x - c.x, dz = p.z - c.z, feet = [0, 1].map((i) => { const f = p.feet?.[i]; if (mode === 'in' && f && f.on && p.footT >= p.P.fr - 2) return [f.x, f.z]; const q = (i ? -.11 : .11) * p.scale; return [p.x + Math.cos(p.h) * q, p.z - Math.sin(p.h) * q]; }).map(([x, z]) => { const a = x - c.x, b = z - c.z; return [a * c.fz - b * c.fx, a * c.fx + b * c.fz]; });
   p.bd = null; p.bend = p.twist = 0; settle(p); p.seat = { c, k, mode, u: mode === 'in' ? 0 : 1, t: 0, x: dx * c.fz - dz * c.fx, z: dx * c.fx + dz * c.fz, a: wrap(p.h - c.h), y: p.y - c.y, feet, done: o.done, rate: o.rate || 1, h0: (p.g === 'f' ? .915 : .892) * p.scale }; if (!k) c.real = p;
-  if (mode === 'in') { p.b = p.a; p.bt = p.at; } else { p.b = p.rig.clips[p.rest] || p.rig.clips.idle_neutral_01; p.bt = 0; } p.a = p.rig.clips.sit_chair_idle_neutral_01; p.at = (p.seed || .3) * 5; p.fade = 0; p.pose = 'seat'; p.hide = false;
+  if (mode === 'in') { p.b = p.a; p.bt = p.at; } else { p.b = p.rig.clips[p.rest] || p.rig.clips.idle_neutral_01; p.bt = 0; } const sit = p.rig.clips.sit_chair_idle_neutral_01; if (p.a !== sit || mode === 'in') p.at = (p.seed || .3) * 5; p.a = sit; p.fade = 0; p.pose = 'seat'; p.hide = false;
 }
 /** Out of seat k: door open, legs out, stand up, push it shut. */
 export function alight(p, c, k = 0, o = {}) {
@@ -59,12 +59,12 @@ export function alight(p, c, k = 0, o = {}) {
 }
 /** Time passes for somebody in a seat. */
 export function ride(p, dt) {
-  const S = p.seat, c = S.c; S.t += dt; if (c.gone) { rise(p); if (p.kind !== 'player') p.P.remove(p); return; }
+  const S = p.seat, c = S.c; S.t += dt; if (p.rider && (c.dead || c.gone)) { p.rider = false; if (c.dead) { p.brain = null; p.kind = 'crowd'; } } if (c.gone) { rise(p); if (p.kind !== 'player') p.P.remove(p); return; }
   if (c.dead && p.kind !== 'player') { const s = side(S.k), [x, z] = c.point(s * (c.hw + .8), 0); rise(p); p.x = x; p.z = z; if (p.kind === 'cast') p.P.knock(p, s * c.fz, -s * c.fx, 5, 2); else p.P.hurt(p, 200, null, s * c.fz, -s * c.fx, 6); return; }
   if (S.mode === 'in') { S.u = Math.min(1, S.u + dt * S.rate / .84); if (S.u > .90 && !S.shut) { S.shut = 1; c.swing(S.k, 0); } if (S.u >= 1) { S.mode = 'sit'; const f = S.done; S.done = null; f?.(); } }
   else if (S.mode === 'out') { if (S.wait > 0) S.wait -= dt * S.rate; else { S.u = Math.max(0, S.u - dt * S.rate / .80); if (S.u <= 0) { const f = S.done, k = S.k; rise(p); if (!S.keep) { c.swing(k, 0, .22); p.shut = { c, k, t: 0 }; } f?.(); return; } } }
   if (p.d < 40) { // sway with the car, look where a person would look
-    S.sx = damp(S.sx || 0, clamp(-(c.acc || 0) * .013, -.09, .13), 5, dt); S.sy = damp(S.sy || 0, clamp((c.yr || 0) * (c.fwd ?? c.speed) * .021, -.17, .17), 5, dt); if (S.mode === 'sit' && !G.talk?.busy) gaze(p, S, dt); }
+    S.sx = damp(S.sx || 0, clamp(-(c.acc || 0) * .013, -.09, .13), 5, dt); S.sy = damp(S.sy || 0, clamp((c.yr || 0) * (c.fwd ?? c.speed) * .021, -.17, .17), 5, dt); if (S.mode === 'sit' && !G.talk?.busy) { if (c.V.seats) gaze(p, S, dt); else ahead(p, S); } }
   seated(p, dt);
 }
 /** A hand on the door as it swings to behind them. */
@@ -78,7 +78,7 @@ function gaze(p, S, dt) {
 }
 /** Work out the pose: hips along a path from the pavement to the seat, one foot in after the other, hands on the door and the wheel. */
 export function seated(p, dt) {
-  const S = p.seat, c = S.c, k = S.k, s = side(k), Q = c.V.seats, u = S.u, M = c.matrix(), zs = k < 2 ? Q.front : Q.rear, X = lerp(S.x ?? 0, s * Q.lx, smooth(.06, .64, u)), Z = lerp(S.z ?? 0, zs, smooth(0, S.mode === 'out' ? .42 : .55, u)), ey = smooth(.16, .70, u), hip = u >= 1 ? Q.hip : lerp(S.h0 + S.y, Q.hip, ey) - .07 * hump(0, .5, u) * S.h0;
+  if (!p.seat.c.V.seats) return mounted(p, dt); const S = p.seat, c = S.c, k = S.k, s = side(k), Q = c.V.seats, u = S.u, M = c.matrix(), zs = k < 2 ? Q.front : Q.rear, X = lerp(S.x ?? 0, s * Q.lx, smooth(.06, .64, u)), Z = lerp(S.z ?? 0, zs, smooth(0, S.mode === 'out' ? .42 : .55, u)), ey = smooth(.16, .70, u), hip = u >= 1 ? Q.hip : lerp(S.h0 + S.y, Q.hip, ey) - .07 * hump(0, .5, u) * S.h0;
   p.h = wrap(c.h + (S.a || 0) * (1 - smooth(.05, .62, u))); p.fh = p.h; const Y = u >= 1 ? Q.hip : lerp(hip, Q.hip, smooth(.8, 1, u)); p.x = M[12] + M[0] * X + M[4] * Y + M[8] * Z; p.z = M[14] + M[2] * X + M[6] * Y + M[10] * Z; const wy = u >= .5 ? M[13] + M[1] * X + M[5] * hip + M[9] * Z : c.y + hip; p.y = c.y; p.vx = p.vz = p.speed = 0; p.hips = [0, (wy - p.y) / p.scale, 0, 1];
   const fl = Q.floor + .10 * p.scale, dy = hip - fl, reach = k < 2 ? Math.sqrt(Math.max(.10, (.715 * p.scale) ** 2 - dy * dy)) : Math.min(.50, Math.sqrt(Math.max(.10, .5 - dy * dy))), inn = s > 0 ? 1 : 0; for (let i = 0; i < 2; i++) {
     const cx = s * Q.lx + (i ? -.12 : .12) * p.scale, cz = zs + reach + (k === 0 && i ? .05 : 0); let t; if (u >= 1) t = toBody(p, c, cx, fl, cz, 1); else { const e = i === inn ? smooth(.04, .46, u) : smooth(.50, .97, u), F = S.feet[i], late = i === inn ? smooth(.46, .95, u) : 1; t = toBody(p, c, lerp(F[0], cx, e), lerp(.10 * p.scale + S.y, fl, e) + .31 * Math.sin(Math.PI * e), lerp(F[1], lerp(zs + .30, cz, late), e), 1); }
@@ -90,4 +90,33 @@ export function seated(p, dt) {
     const tw = clamp((c.steer || 0) * 3.0, -1.15, 1.15), grab = S.mode === 'sit' ? 1 : smooth(.45, .85, u), l = rim(p, c, .42 - tw, 1), r = rim(p, c, 2.72 - tw, grab); B = r; p.holdR = r.hold;
     if (pull < 1) { const q = 1 - pull; A = [0, 1, 2].map((i) => lerp(l[i], hand[i], pull)); A[3] = lerp(1, hand[3] || 1, pull); if (S.mode === 'out') A[3] = 1; l.hold[6] = q * q; p.holdL = l.hold; } else p.holdL = null; p.grip = u > .8 ? 3 : 0; } else p.holdL = p.holdR = null;
   p.reachL = A && A[3] > .01 ? A : null; p.reachR = B && B[3] > .01 ? B : null;
+}
+
+// ---------------------------------------------------------------- saddles: bikes, jet skis, the speedboat (V.sit in craftmodels.js)
+/** A point, or with w = null a direction, from a leaning machine's own space to the person's. */
+function onto(p, M, x, y, z, w = 1) { const C = Math.cos(p.h), S = Math.sin(p.h); if (w === null) { const a = M[0] * x + M[4] * y + M[8] * z, b = M[1] * x + M[5] * y + M[9] * z, c = M[2] * x + M[6] * y + M[10] * z; return [C * a - S * c, b, S * a + C * c]; } const dx = M[12] + M[0] * x + M[4] * y + M[8] * z - p.x, dy = M[13] + M[1] * x + M[5] * y + M[9] * z - p.y, dz = M[14] + M[2] * x + M[6] * y + M[10] * z - p.z, q = 1 / p.scale; return [(C * dx - S * dz) * q, dy * q, (S * dx + C * dz) * q, w]; }
+/** Eyes on where the bike is heading. */
+function ahead(p, S) { const c = S.c, L = S.look || (S.look = { x: 0, y: 0, z: 0 }), h = c.h + clamp((c.yr || 0) * .45, -.55, .55) * (c.speed > 1 ? 1 : 0); L.x = p.x + Math.sin(h) * 8; L.z = p.z + Math.cos(h) * 8; L.y = c.y + 1.75; p.look = L; }
+/** Get on c from the side they are standing on: o.done runs once they sit. */
+export function mount(p, c, o = {}) { const d = (p.x - c.x) * c.fz - (p.z - c.z) * c.fx; start(p, c, 0, 'in', o); p.seat.sd = d < 0 ? -1 : 1; seated(p, 0); }
+/** Get off on side s (1 left, -1 right). */
+export function dismount(p, c, s = 1, o = {}) { const [x, z] = c.point(s * (c.hw + .30), c.V.sit.z + .12); if (p.seat) { if (p.seat.c.real === p) p.seat.c.real = null; p.seat = null; } p.x = x; p.z = z; p.y = p.P.city.ground(x, z, c.y + .4); p.h = p.fh = c.h; start(p, c, 0, 'out', o); p.seat.sd = s; p.seat.keep = true; seated(p, 0); }
+/** In the saddle, leaning with the machine: hips on the seat, hands on the grips, feet on the pegs, the pedals or the ground. u < 1 is the way on or off: the far leg swings over the back. */
+function mounted(p, dt) {
+  const S = p.seat, c = S.c, k = S.k, D = c.V.sit, M = c.matrix(), u = S.u, sd = S.sd || 1, sc = p.scale, on = smooth(.30, .95, u), P = p.kind === 'player' ? G.player : null, fast = D.crank ? 0 : .20 * smooth(16, 42, c.speed), tip = (D.lean + fast) * (k ? .25 : 1);
+  const ease = smooth(0, .16, u), X = D.x || 0, hy = D.y + .100 * sc + (k ? D.up : 0), hz = D.z + (k ? D.back : 0); p.h = p.fh = wrap(c.h + (S.a || 0) * (1 - smooth(.05, .6, u))); const gx = M[12] + M[0] * X + M[4] * hy + M[8] * hz, gy = M[13] + M[1] * X + M[5] * hy + M[9] * hz, gz = M[14] + M[2] * X + M[6] * hy + M[10] * hz;
+  if (u >= 1) { p.x = gx; p.z = gz; p.y = c.y; p.hips = [0, (gy - p.y) / sc, 0, 1]; } else { const [ax, az] = c.point(S.x, S.z), a = smooth(.18, .80, u), b = smooth(.34, 1, u); p.x = lerp(ax, gx, a); p.z = lerp(az, gz, a); p.y = c.y; p.hips = [0, (lerp(c.y + S.y + S.h0, gy, b) + .05 * hump(.2, .8, u) - p.y) / sc, 0, ease]; }
+  p.vx = p.vz = p.speed = 0; p.fade = u >= 1 ? 1 : smooth(.2, .9, u); const roll = Math.asin(clamp(M[1], -1, 1)), nose = Math.asin(clamp(M[9], -1, 1)); p.lnR = roll * .94 * on; p.lnP = (tip - nose) * on + .22 * hump(.05, .75, u); p.dip = 0; const T = p.tuck || (p.tuck = [0, 0, 0]); T[0] = (D.curl + fast * .4) * on * (k ? .3 : 1); T[1] = 0; T[2] = .7;
+  // feet: 0 is the left one
+  S.st = damp(S.st ?? (c.speed < .9 ? 1 : 0), c.speed < .9 && !c.dead && c.V.craft === 'bike' && !k ? 1 : 0, c.speed < .9 ? 6 : 10, dt);
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, cr = D.crank ? (c.pedal || 0) + (i ? Math.PI : 0) : 0; let t = k ? onto(p, M, s * (D.peg[0] + .03), D.peg[1] + .13 * sc, D.peg[2] - (D.crank ? .40 : .26)) : onto(p, M, X + s * D.peg[0], D.peg[1] + .095 * sc - (D.crank ? Math.cos(cr) * D.crank : 0), D.peg[2] - .05 - (D.crank ? Math.sin(cr) * D.crank : 0)), lift = k ? 0 : D.crank ? -.16 * Math.sin(cr) : .04;
+    const g = S.st > .001 && s === sd || u < 1; if (g) { const [fx, fz] = c.point(s * (c.hw * .55 + .14), hz + .16), y = p.P.city.ground(fx, fz, c.y + .4), G0 = toBody(p, { x: c.x, y: 0, z: c.z, fx: c.fx, fz: c.fz }, s * (c.hw * .55 + .14), y + .105 * sc, hz + .16, 1), w = s === sd ? S.st : 0; t = t.map((v, q) => (q < 3 ? lerp(v, G0[q], w) : 1)); lift *= 1 - w; }
+    if (u < 1) { const F = S.feet[i], far = s !== sd, e = far ? smooth(.10, .82, u) : smooth(.45, .95, u), h = Math.sin(Math.PI * e), A = toBody(p, c, F[0], .105 * sc + S.y, F[1], 1); t = t.map((v, q) => (q < 3 ? lerp(A[q], v, e) : 1)); if (far) { const w = h * h * (3 - 2 * h) * .4 + h * .6; t[1] += (hy - .10) * .86 * w; t[2] -= .46 * w; t[0] += s * .16 * w; } else t[1] += .05 * h; lift *= e; }
+    t[3] = 1; t[4] = lift; if (u < 1) { t[3] = ease; const q = s !== sd ? smooth(.10, .30, u) * (1 - smooth(.66, .96, u)) : 0; t[5] = s * lerp(.16, 1, q); t[6] = lerp(.75, .35, q); t[7] = lerp(1, .25, q); } if (i) p.toeR = t; else p.toeL = t; }
+  // hands
+  const gr = smooth(.10, .5, u), f = c.fork || 0, cf = Math.cos(f), sf = Math.sin(f), lay = [0, -.34, .94], palm = [0, -.94, -.34], grip = (s) => { const x = s * D.grip[0], z = D.grip[2], a = s * -.16, F = [a * cf + lay[2] * sf, lay[1], lay[2] * cf - a * sf], n = [palm[2] * sf, palm[1], palm[2] * cf], q = [X + D.piv[0] + x * cf + z * sf, D.piv[1] + D.grip[1], D.piv[2] - x * sf + z * cf], t = onto(p, M, ...q.map((v, e) => v - (F[e] * .085 + n[e] * .028) * sc), gr); t.hold = [...onto(p, M, ...F, null), ...onto(p, M, ...n, null), gr]; return t; };
+  if (k) { p.reachL = onto(p, M, .15, D.y + .24, D.z + .10); p.reachR = onto(p, M, -.15, D.y + .24, D.z + .10); p.holdL = p.holdR = null; p.grip = 0; return; }
+  const l = grip(1), r = grip(-1); p.reachL = l; p.holdL = l.hold; p.reachR = r; p.holdR = r.hold; p.grip = u > .5 ? 3 : 0;
+  if (P) { S.am = damp(S.am || 0, P.aiming && u >= 1 && !P.guest ? 1 : 0, 13, dt); if (S.am > .02) { const a = clamp(wrap(P.yaw - p.h), -2.3, 1.5), w = S.am, up = clamp(-(P.pitch ?? 0), -.6, .6), d = [Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)], A = [-.14 + d[0] * .52, hy / sc + .44 + d[1] * .52, tip * .5 + d[2] * .52]; p.reachR = [0, 1, 2].map((q) => lerp(r[q], A[q], w)); p.reachR[3] = 1; p.holdR = w > .5 ? [...d, Math.cos(a), 0, -Math.sin(a), 1] : r.hold; if (w > .5) p.grip = 4; } }
 }
